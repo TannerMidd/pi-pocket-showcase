@@ -2,7 +2,7 @@
 # Builds, tests and serves the showcase. It only calls the Blood compiler and a static file server.
 #   ./dev build [scene...]   islands that changed (or only the named ones), then the site in target/dist
 #   ./dev check              type check and lint
-#   ./dev test [filter]      native tests
+#   ./dev test               native tests
 #   ./dev serve [port]       preview on 127.0.0.1 (default port 4173)
 #   ./dev island <scene>     writes the entry points of a new scene
 #   ./dev sizes              compressed size of each asset
@@ -52,8 +52,12 @@ island() { # id
 
 build() {
   lock
-  if [ $# -gt 0 ]; then for id in "$@"; do island "$id"; done
-  else for id in $ISLANDS; do if stale "$id"; then island "$id"; fi; done; fi
+  if [ $# -gt 0 ]; then for id in "$@"; do island "$id"; done; fi
+  # The page needs every island. With names, only missing ones are added.
+  for id in $ISLANDS; do
+    if [ $# -gt 0 ]; then [ -f "target/islands/$id.wasm" ] || island "$id"
+    elif stale "$id"; then island "$id"; fi
+  done
   rm -rf target/dist
   blood build site.main -o target/site-gen --dev
   ./target/site-gen
