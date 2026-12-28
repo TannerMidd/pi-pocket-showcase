@@ -80,5 +80,8 @@ pub fn Past.words(p: Past) -> str {
     let n = p.kills
     let times = if n == 1 { "once" } else if n == 2 { "twice" } else { "$n times" }
     if p.stopped { return "You killed the server $times, until the run had no retries left. Its saved steps are still there." }
-    if p.finished { "You killed the server $times. The run finished anyway." } else { "You killed the server $times. The run is still going." }
+    if p.finished { "You killed the server $times. The run finished anyway." } else { "You killed the server $times. The run is saved." }
 }
+
+/// The run can go on. Its clock stands still while nobody looks at scene 2.
+pub fn Past.open(p: Past) -> bool { !p.finished && !p.stopped }

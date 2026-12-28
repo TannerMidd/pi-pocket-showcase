@@ -62,7 +62,7 @@ test "the visitor's run comes back in one sentence, or not at all" {
     let .Some(a) = past("1|3|rs1,es2,|") else { assert false; return }
     assert a.words() == "You killed the server 3 times. The run finished anyway."
     let .Some(b) = past("1|1|rs1,eo2,|t") else { assert false; return }
-    assert b.words() == "You killed the server once. The run is still going."
+    assert b.words() == "You killed the server once. The run is saved."
     let .Some(c) = past("1|4|as4,bc4,|cd") else { assert false; return }
     assert c.stopped && !c.finished
 }
@@ -73,11 +73,40 @@ test "the server's HTML has both commands and all links" {
     let html = v.render_html(.Static)
     assert html.contains("<h2")
     assert html.contains("npx pi-pocket")
-    assert html.contains("npm install -g pi-pocket,")
+    assert html.contains("npm install -g pi-pocket<")
+    assert html.contains("any QR code")
+    assert html.contains("MIT-licensed")
     assert html.contains("then pi-pocket")
     assert html.contains("Node.js 22.19 or newer")
     assert html.contains("https://github.com/TannerMidd/pi-pocket/releases/latest")
     assert html.contains("https://tannermidd.github.io/pi-pocket/docs/")
     assert html.contains("https://blood-lang.org")
     assert !html.contains("killed the server")
+}
+
+priv fn shown(raw: str) -> str {
+    let s = new("")
+    s.past = past(raw)
+    let v = web.View.new<Msg>()
+    draw(s, mut v)
+    v.render_html(.Static)
+}
+
+test "an open run waits in scene 2, a finished or stopped one does not, and 0 kills say nothing" {
+    let open = shown("1|2|rs1,eo2,|t")
+    assert open.contains("You killed the server twice. The run is saved.")
+    assert open.contains("href=\"#kill\"")
+    // A run between 2 steps has no open row, and is not finished.
+    assert shown("1|2|rs1,|t").contains("The run is saved.")
+    let done = shown("1|2|rs1,es2,|")
+    assert done.contains("The run finished anyway.")
+    assert !done.contains("href=\"#kill\"")
+    let over = shown("1|4|as4,bc4,|cd")
+    assert over.contains("You killed the server 4 times, until the run had no retries left.")
+    assert !over.contains("href=\"#kill\"")
+    for raw in ["1|0|rs1,|t", "1|0|rs1,|", ""] {
+        let html = shown(raw)
+        assert !html.contains("You killed")
+        assert !html.contains("href=\"#kill\"")
+    }
 }

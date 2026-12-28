@@ -99,6 +99,8 @@ priv fn launcher(s: State, mut v: web.View<Msg>) {
                 v.class("mo-list")
                 v.role("listbox")
                 v.aria_label("Features")
+                // Before the scene runs, the list has the long texts and scrolls. The keyboard must reach it.
+                if !s.live { v.tabindex("0") }
                 v.on_scroll(.Scrolled)
                 if s.live {
                     // A space at the end makes the same place a new value, so the list goes there again.
@@ -174,11 +176,11 @@ priv fn nothing(s: State, mut v: web.View<Msg>) {
     v.div { v =>
         v.key("none")
         v.class("mo-none")
-        v.strong { v => v.text("Pi Pocket has no “$q”. Yet.") }
+        v.strong { v => v.text("No demo matches “$q”.") }
         v.p { v =>
-            v.text("One TypeScript file in ")
+            v.text("You can add features with a TypeScript file in ")
             v.code { v => v.text("~/.pi-pocket/extensions/") }
-            v.text(" can add it.")
+            v.text(".")
         }
         kit.button(mut v, .Quiet, .Write) { v =>
             glyph(mut v, .Extensions)

@@ -79,3 +79,14 @@ test "the server's HTML names every look and its kind" {
     assert html.contains("Catppuccin Latte, colors")
     assert html.contains("~/.pi-pocket/themes/")
 }
+
+test "the review counts the lines that it shows" {
+    let v = web.View.new<Msg>()
+    draw(new(""), mut v)
+    let html = v.render_html(.Static)
+    assert count('+') == 6
+    assert count('-') == 3
+    assert html.contains(">+6<")
+    assert html.contains(">-3<")
+    assert html.contains("theme.json")
+}

@@ -32,6 +32,7 @@ pub fn watch(t: f32, mut v: web.View<Msg>) {
             }
         }
         v.div { v => v.class(late("", t, 2100.0)); kit.step(mut v, .Done, "edit", "test/checkout.js", "+3 -1") }
+        v.div { v => v.class(late("", t, 2400.0)); kit.step(mut v, .Done, "bash", "git commit -am \"Fix the cutoff\"", "1 file") }
         v.div { v => v.class(late("", t, 2700.0)); kit.step(mut v, .Done, "bash", "git push", "pushed") }
         v.div { v => v.class(late("mo-small", t, 4700.0)); v.p { v => v.text("Merged. The watch ends by itself.") } }
     }
@@ -228,7 +229,7 @@ pub fn memory(p: Play, mut v: web.View<Msg>) {
     v.div { v => v.class(late("", t, 200.0)); kit.pi_says(mut v, "The tests need the seed first. That will matter in every session here.", false) }
     v.div { v =>
         v.class(late(if p.answer == .None { "mo-lesson is-wait" } else if no { "mo-lesson is-no" } else { "mo-lesson is-yes" }, t, 900.0))
-        v.p { v => v.class("mo-small"); v.text(if p.answer == .None { "A new lesson, for this project, waits for you:" } else if no { "Discarded." } else { "Approved: Pi goes by it from its next message." }) }
+        v.p { v => v.class("mo-small"); v.text(if p.answer == .None { "A new lesson, for this project, waits for you:" } else if no { "Discarded." } else { "Approved. Pi sees it with its next request." }) }
         v.p { v => v.class("mo-lesson-text"); v.text("Run the tests with make check, not npm test.") }
         v.div { v =>
             v.class("mo-act")
@@ -344,7 +345,7 @@ pub fn extensions(p: Play, mut v: web.View<Msg>) {
     let on = p.answer != .None
     v.div { v =>
         v.class("mo-code")
-        v.p { v => v.class("mo-mono mo-small"); v.text("~/.pi-pocket/extensions/my-words.ts") }
+        v.p { v => v.class("mo-mono mo-small"); v.text("Excerpt from my-words.ts") }
         v.pre { v =>
             let lines = CODE.split("\n")
             let n = std.num.min((p.t / 190.0).to_u64() + 1, lines.len())
@@ -369,9 +370,12 @@ pub fn extensions(p: Play, mut v: web.View<Msg>) {
         }
     }
     v.div { v =>
-        v.class(late("mo-steps", p.t, 2600.0))
-        kit.step(mut v, if p.t >= 3400.0 { .Done } else { .Running }, "my_word_count", "README.md", if p.t >= 3400.0 { "812 words" } else { "" })
+        v.class("mo-steps")
+        v.div { v => v.class(late("", p.t, 2300.0)); kit.step(mut v, if p.t >= 2800.0 { .Done } else { .Running }, "read", "README.md", if p.t >= 2800.0 { "96 lines" } else { "" }) }
+        // The tool gets the text itself, not the name of a file.
+        v.div { v => v.class(late("", p.t, 2900.0)); kit.step(mut v, if p.t >= 3500.0 { .Done } else { .Running }, "my_word_count", "“# Shop The cart …”", if p.t >= 3500.0 { "812" } else { "" }) }
     }
 }
 
-priv const CODE: str = "const wordCount = defineTool({\n  name: \"my_word_count\",\n  parameters: obj({ text: str({}) }),\n  replay: \"safe\",\n  execute: async ({ text }) => ({\n    output: [{\n      type: \"text\", text: count(text)\n    }],\n  }),\n});"
+/// A part of the tutorial's module (`docs/extensions/first-extension.md`).
+priv const CODE: str = "const wordCount = defineTool({\n  name: \"my_word_count\",\n  parameters: obj({ text: str({}) }),\n  replay: \"safe\",\n  execute: async ({ text }) => ({\n    output: [{ type: \"text\",\n      text: `$${countWords(text)}` }],\n  }),\n});"
