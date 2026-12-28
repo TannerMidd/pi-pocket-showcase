@@ -1,0 +1,85 @@
+namespace themes
+
+test "a theme changes the layout, colors leave it" {
+    let l = Look.new(.Pocket)
+    assert l.layout == .Pocket
+    assert l.choose(.Hackerman)
+    assert l.layout == .Pocket
+    assert l.says().contains("The Pocket layout stays")
+    assert l.choose(.Lantern)
+    assert l.layout == .Lantern
+    assert l.choose(.Latte)
+    assert l.layout == .Lantern
+    assert l.says().contains("The Lantern layout stays")
+    assert !l.choose(.Latte)
+    assert l.count() == 4
+}
+
+test "only the newest circle changes the page" {
+    let l = Look.new(.Pocket)
+    let _ = l.choose(.Gruvbox)
+    let a = l.wave(10.0, 10.0, 900.0)
+    let _ = l.choose(.Latte)
+    let b = l.wave(20.0, 20.0, 900.0)
+    assert l.covered(a) is .None
+    assert l.waves.len() == 2
+    assert l.covered(b) == .Some(.Latte)
+    assert l.waves.len() == 1
+    assert !l.gone(a)
+    assert l.gone(b)
+    assert l.waves.is_empty()
+}
+
+test "a circle that fades cannot remove a newer one" {
+    let l = Look.new(.Pocket)
+    let _ = l.choose(.Gruvbox)
+    let a = l.wave(0.0, 0.0, 10.0)
+    assert l.covered(a) == .Some(.Gruvbox)
+    let _ = l.choose(.Latte)
+    let b = l.wave(0.0, 0.0, 10.0)
+    assert l.gone(a)
+    assert l.waves.len() == 1
+    assert l.covered(b) == .Some(.Latte)
+}
+
+test "a storm of choices keeps a few circles and ends on the last look" {
+    let l = Look.new(.Pocket)
+    let last: u32 = 0
+    for i in 0..100 {
+        let .Some(t) = kit.Theme.at(i % N) else { return }
+        let _ = l.choose(t)
+        last = l.wave(1.0, 1.0, 1.0)
+        assert l.waves.len() <= MAX_WAVES
+    }
+    assert l.covered(last) == .Some(.Latte)
+    assert l.on == .Latte
+}
+
+test "the circle reaches every corner of the window" {
+    assert reach(0.0, 0.0, 0.0, 300.0, 400.0) >= 500.0
+    assert reach(300.0, 500.0, 100.0, 300.0, 400.0) >= 500.0
+    assert reach(150.0, 300.0, 100.0, 300.0, 400.0) >= 250.0
+}
+
+test "cuts stay in order and end at rest" {
+    let c = Cuts.new(0)
+    for i in 0..60 {
+        c.on = i % N
+        c.over = (i * 3) % N
+        for _ in 0..4 { let _ = c.step(33.0) }
+        for k in 0..N { assert c.at(k) < c.at(k + 1) }
+        assert c.at(0) == 0.0
+    }
+    let moving = true
+    for _ in 0..400 { moving = c.step(16.0) }
+    assert !moving
+    assert c.w[c.on] == OPEN
+}
+
+test "the run goes on, and the clock is easy to read" {
+    let w = Work.new()
+    assert w.clock() == "0s"
+    for _ in 0..640 { let _ = w.step(100.0) }
+    assert w.clock() == "1m 04s"
+    assert w.done == 33
+}

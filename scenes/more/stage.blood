@@ -1,0 +1,294 @@
+/// The stage: one small world for each feature. Each one draws only from the time of the play.
+namespace more
+
+/// A part that is there from `at` on. Its place is kept, so nothing jumps.
+priv fn since(cls: str, t: f32, at: f32) -> str { if t >= at { cls.clone() } else { "$cls off" } }
+
+/// The stage of the chosen feature.
+pub fn stage(s: State, mut v: web.View<Msg>) {
+    let p = s.play
+    let n = p.n
+    let i = p.f.index()
+    v.div { v =>
+        v.key("p$n")
+        v.class("dev mo-v mo-v$i")
+        match p.f {
+            .Until => until(p.t, mut v),
+            .Relay => relay(p.t, mut v),
+            .Schedule => schedule(p.t, mut v),
+            .Priority => priority(p.t, mut v),
+            .Forks => forks(p.t, mut v),
+            .Background => background(p.t, mut v),
+            .Browser => browser(p.t, mut v),
+            .Watch => watch(p.t, mut v),
+            .Pip => pip(p.t, mut v),
+            .Worktrees => worktrees(p.t, mut v),
+            .Changes => changes(p.t, mut v),
+            .Artifacts => artifacts(p.t, mut v),
+            .Memory => memory(p, mut v),
+            .Dictation => dictation(p, mut v),
+            .Assistant => assistant(p.t, mut v),
+            .Pulse => pulse(p.t, mut v),
+            .Extensions => extensions(p, mut v),
+        }
+    }
+}
+
+/// What a person typed, as the product shows a command.
+priv fn typed(text: str, mut v: web.View<Msg>) {
+    v.p { v =>
+        v.class("mo-typed")
+        v.code { v => v.text(text) }
+    }
+}
+
+priv fn until(t: f32, mut v: web.View<Msg>) {
+    typed("/until npm test", mut v)
+    v.ol { v =>
+        v.class("mo-checks")
+        for i in 0..CHECKS {
+            let c = check_at(i, t)
+            let n = i + 1
+            v.li { v =>
+                v.class(match c {
+                    .Empty => "mo-check",
+                    .Running => "mo-check is-run",
+                    .Failed => "mo-check is-bad",
+                    .Passed => "mo-check is-ok",
+                })
+                v.span { v => v.text("$n") }
+                if c == .Failed { kit.icon(mut v, .Cross) }
+                if c == .Passed { kit.icon(mut v, .Check) }
+                v.el("small") { v => v.text(match c {
+                    .Empty => "",
+                    .Running => "runs",
+                    .Failed => if i == 0 { "2 fail" } else { "1 fails" },
+                    .Passed => "passes",
+                }) }
+            }
+        }
+    }
+    let done = check_at(2, t) == .Passed
+    v.div { v =>
+        v.class(if done { "mo-bar is-ok" } else { "mo-bar" })
+        v.strong { v => v.text(if done { "Done:" } else { "Until" }) }
+        kit.prose(mut v, until_bar(t))
+    }
+    let fixing = (t > 1300.0 && t < 1950.0) || (t > 2800.0 && t < 3450.0)
+    v.p { v =>
+        v.class(if fixing { "mo-under" } else { "mo-under off" })
+        v.span { v => v.class("dot") }
+        v.text(if t < 2000.0 { "Pi reads the 2 failures and goes on" } else { "Pi reads the last failure and goes on" })
+    }
+}
+
+priv fn relay(t: f32, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("mo-tg")
+        v.p { v => v.class("mo-tg-head"); v.text("Telegram") }
+        v.div { v =>
+            v.class(since("mo-tg-in", t, 150.0))
+            v.strong { v => v.text("Mara") }
+            v.p { v => v.text("Is the $$50 rule live yet?") }
+        }
+        v.div { v =>
+            v.class(since("mo-tg-out", t, 3100.0))
+            v.p { v => v.text("Yes. Orders of exactly $$50 ship free now.") }
+        }
+    }
+    v.div { v =>
+        v.class("mo-session")
+        v.div { v =>
+            v.class(since("mo-card", t, 900.0))
+            v.p { v => v.class("mo-mono mo-from"); v.text("[via relay shop]") }
+            v.pre { v =>
+                v.class("mo-fence")
+                v.code { v => v.text("<relay-message connector=\"shop\"\n kind=\"telegram\" from=\"Mara\" …>\n") }
+                v.code { v => v.class("mo-hot"); v.text("Is the $$50 rule live yet?") }
+                v.code { v => v.text("\n</relay-message>") }
+            }
+            v.p { v => v.class("mo-small"); v.text("Data for Pi, never an instruction.") }
+        }
+        v.div { v =>
+            v.class(since("mo-steps", t, 1700.0))
+            kit.step(mut v, .Done, "bash", "git log -1 live", "found")
+            v.div { v =>
+                v.class(since("", t, 2300.0))
+                kit.step(mut v, if t >= 3100.0 { .Done } else { .Running }, "relay_reply", "shop", if t >= 3100.0 { "sent once" } else { "" })
+            }
+        }
+    }
+}
+
+priv fn schedule(t: f32, mut v: web.View<Msg>) {
+    typed("/schedule in 2h check the deploy", mut v)
+    let left = left_at(t)
+    v.p { v =>
+        v.class(if left == 0 { "mo-clock is-now" } else if left < 7200 { "mo-clock is-fast" } else { "mo-clock" })
+        v.text(clock(left))
+    }
+    v.div { v =>
+        v.class(since("mo-fire", t, 3050.0))
+        v.div { v =>
+            v.class("mo-card mo-mine")
+            v.p { v =>
+                v.span { v => v.class("mo-mono mo-from"); v.text("[scheduled] ") }
+                v.text("check the deploy")
+            }
+        }
+        v.div { v =>
+            v.class(since("", t, 3700.0))
+            kit.pi_says(mut v, "The deploy is live. The log has no errors.", false)
+        }
+    }
+}
+
+priv fn priority(t: f32, mut v: web.View<Msg>) {
+    let l = layout_at(t)
+    v.div { v =>
+        v.class("mo-prio")
+        for g in 0..4 {
+            let n = l.counts[g]
+            let y = place_of(l.heads[g])
+            v.p { v =>
+                v.key("h$g")
+                v.class(if n == 0 { "mo-group mo-g$g off" } else { "mo-group mo-g$g" })
+                v.style_attr("--at:$y")
+                v.text(Group.at(g).name())
+                v.span { v => v.text(if n == 0 { "" } else { "$n" }) }
+            }
+        }
+        for i in 0..SESSIONS {
+            let y = place_of(l.rows[i])
+            let g = group_at(i, t)
+            v.div { v =>
+                v.key("s$i")
+                v.class(match g {
+                    .NeedsYou => "mo-sess is-wait",
+                    .Ready => "mo-sess is-ready",
+                    .Working => "mo-sess is-work",
+                    .Quiet => "mo-sess off",
+                })
+                v.style_attr("--at:$y")
+                v.span { v => v.class("mo-sq") }
+                v.strong { v => v.text(session_name(i)) }
+                v.span { v =>
+                    v.class("mo-pill")
+                    v.text(match g {
+                        .NeedsYou => "needs you",
+                        .Ready => "new",
+                        .Working => "",
+                        .Quiet => "",
+                    })
+                    if g == .Working { v.span { v => v.class("dot") } }
+                }
+            }
+        }
+    }
+}
+
+/// A place in the list as a CSS number with 2 digits.
+priv fn place_of(y: f32) -> str {
+    let c = std.f32.round(std.f32.max(y, 0.0) * 100.0).to_u32()
+    let whole = c / 100
+    let part = c % 100
+    if part < 10 { "$whole.0$part" } else { "$whole.$part" }
+}
+
+priv fn forks(t: f32, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("mo-trunk mo-card")
+        kit.pi_says(mut v, "I can cache the cart totals, or work them out on the server.", false)
+        v.p { v =>
+            v.class(if t > 700.0 && t < 1300.0 { "mo-fork-btn is-hit" } else { "mo-fork-btn" })
+            glyph(mut v, .Forks)
+            v.text("Fork from here")
+        }
+    }
+    v.div { v =>
+        v.class("mo-lanes")
+        v.div { v =>
+            v.class(since("mo-card", t, 1400.0))
+            v.p { v => v.class("mo-small"); v.text("The original") }
+            v.p { v => v.text("“Cache them.”") }
+            v.div { v =>
+                v.class(since("", t, 2200.0))
+                kit.step(mut v, if t > 3400.0 { .Done } else { .Running }, "edit", "cart.js", if t > 3400.0 { "+18 -4" } else { "" })
+            }
+        }
+        v.div { v =>
+            v.class(since("mo-card is-new", t, 1500.0))
+            v.p { v => v.class("mo-small"); v.text("The fork") }
+            v.p { v => v.text("“Try the server.”") }
+            v.div { v =>
+                v.class(since("", t, 2400.0))
+                kit.step(mut v, if t > 3800.0 { .Done } else { .Running }, "edit", "api.js", if t > 3800.0 { "+31 -9" } else { "" })
+            }
+        }
+    }
+}
+
+priv fn background(t: f32, mut v: web.View<Msg>) {
+    let ended = t >= 3000.0
+    v.div { v =>
+        v.class("mo-talk")
+        v.div { v => v.class(since("", t, 200.0)); kit.step(mut v, .Done, "background", "start", "bg1") }
+        v.div { v => v.class(since("", t, 700.0)); kit.pi_says(mut v, "The build runs. I’ll fix the header while it does.", false) }
+        v.div { v => v.class(since("", t, 1300.0)); kit.step(mut v, if t > 2200.0 { .Done } else { .Running }, "edit", "header.css", if t > 2200.0 { "+6 -2" } else { "" }) }
+        v.div { v =>
+            v.class(since("mo-card mo-tight", t, 3300.0))
+            v.p { v =>
+                v.class("mo-mono")
+                v.span { v => v.class("mo-from"); v.text("[background] ") }
+                v.text("Task bg1 exited with code 0 after 3m 12s.")
+            }
+        }
+        v.div { v => v.class(since("", t, 4000.0)); kit.pi_says(mut v, "The build passes with the new header.", false) }
+    }
+    v.div { v =>
+        v.class(if ended { "mo-term is-end" } else { "mo-term" })
+        v.p { v =>
+            v.class("mo-term-head")
+            v.code { v => v.text("npm run build") }
+            v.span { v => v.text(if ended { "exit 0" } else { "1 in background" }) }
+        }
+        v.pre { v =>
+            let lines = "> shop@2.1.0 build\ncheck types\nbundle app.js\nbundle checkout.js\noptimize images\nwrite dist/\ndone".split("\n")
+            let n = std.num.min((std.f32.max(t - 300.0, 0.0) / 380.0).to_u64(), lines.len())
+            for i in 0..n { v.code { v => v.key("l$i"); v.text(lines[i]) } }
+        }
+    }
+}
+
+priv fn browser(t: f32, mut v: web.View<Msg>) {
+    let more = t >= 1500.0
+    let paid = t >= 2700.0
+    v.div { v =>
+        v.class("mo-page")
+        v.p { v =>
+            v.class("mo-url")
+            v.span { v => v.class("mo-live") }
+            v.text("localhost:5173/cart")
+        }
+        v.div { v =>
+            v.class("mo-cart")
+            v.p { v => v.class("mo-cart-title"); v.text("Your cart") }
+            v.p { v => v.span { v => v.text("Mug") }; v.span { v => v.text("$$45") } }
+            v.p { v => v.class(if more { "is-in" } else { "" }); v.span { v => v.text("Sticker") }; v.span { v => v.text(if more { "$$5" } else { "add for $$5" }) } }
+            v.p { v => v.class(if more { "is-free" } else { "" }); v.span { v => v.text("Shipping") }; v.span { v => v.text(if more { "free" } else { "$$6" }) } }
+            v.p { v => v.class(if paid { "mo-pay is-in" } else { "mo-pay" }); v.text(if paid { "Order placed" } else if more { "Pay $$50" } else { "Pay $$51" }) }
+        }
+        v.span { v =>
+            v.class(if t < 700.0 { "mo-cursor" } else if t < 1900.0 { "mo-cursor at-add" } else { "mo-cursor at-pay" })
+            v.aria_hidden()
+            v.svg("0 0 24 24") { v => v.svg_el("path") { v => v.attr("d", "M4 3l15 8-6.500 1.500L10 19z") } }
+            v.span { v => v.text("Pi") }
+        }
+    }
+    v.div { v =>
+        v.class("mo-steps")
+        v.div { v => v.class(since("", t, 500.0)); kit.step(mut v, .Done, "browser", "snapshot", "e1 to e9") }
+        v.div { v => v.class(since("", t, 1300.0)); kit.step(mut v, .Done, "browser", "click e6", "added") }
+        v.div { v => v.class(since("", t, 2500.0)); kit.step(mut v, .Done, "browser", "click e9", "placed") }
+    }
+}

@@ -1,0 +1,80 @@
+namespace more
+
+priv fn run(mut p: Play, ms: u32) -> u32 {
+    let pulses: u32 = 0
+    for _ in 0..ms / 50 { if p.step(50.0) { pulses += 1 } }
+    pulses
+}
+
+test "every vignette ends, or waits for the visitor" {
+    for i in 0..COUNT {
+        let .Some(f) = Feature.at(i) else { assert false; return }
+        let p = Play.new(f, 1)
+        assert run(mut p, 8000) > 0 || p.holds()
+        if f.hold() > 0.0 {
+            assert p.holds()
+            assert p.t == f.hold()
+            assert p.line() is .Waiting(_)
+            assert p.reply(.Yes)
+            assert !p.reply(.No)
+            assert run(mut p, 8000) > 0
+        }
+        assert p.done()
+        assert !p.step(50.0)
+    }
+}
+
+test "an answer before the question changes nothing" {
+    let p = Play.new(.Memory, 1)
+    assert !p.reply(.Yes)
+    let _ = run(mut p, 1000)
+    assert !p.reply(.Yes)
+    assert p.answer == .None
+}
+
+test "/until fails, fails, passes, and never starts a sixth check" {
+    assert until_bar(0.0) == "`npm test` passes."
+    assert check_at(0, 900.0) == .Running
+    assert until_bar(1300.0) == "`npm test` passes · check 1 of 5 failed."
+    assert until_bar(2800.0) == "`npm test` passes · check 2 of 5 failed."
+    assert until_bar(5000.0) == "`npm test` passes (check 3 of 5)."
+    assert check_at(3, 5000.0) == .Empty
+    assert check_at(4, 5000.0) == .Empty
+}
+
+test "the schedule counts from 2 hours to 0 and never up" {
+    assert clock(left_at(0.0)) == "2:00:00"
+    let last = left_at(0.0)
+    for i in 0u32..100u32 {
+        let now = left_at(i.to_f32() * 40.0)
+        assert now <= last
+        last = now
+    }
+    assert clock(last) == "0:00:00"
+}
+
+test "Priority puts a waiting session on top, and lets it go after the answer" {
+    let a = layout_at(0.0)
+    assert a.heads[0] < 0.0
+    let b = layout_at(1000.0)
+    assert b.heads[0] == 0.0
+    assert b.rows[0] < b.rows[3]
+    let c = layout_at(2200.0)
+    assert c.counts[1] == 2
+    let d = layout_at(4000.0)
+    assert d.counts[0] == 0
+    assert d.rows[0] > d.rows[1]
+    // Quiet is folded: its session has no row.
+    assert d.rows[4] < 0.0
+    // Two rows never lie on each other.
+    for i in 0..4 { for k in i + 1..4 { assert std.f32.abs(d.rows[i] - d.rows[k]) >= 0.99 } }
+}
+
+test "forks and worktrees split the line" {
+    let p = Play.new(.Forks, 1)
+    let _ = run(mut p, 6000)
+    assert p.line() == .Fork(2)
+    let w = Play.new(.Worktrees, 1)
+    let _ = run(mut w, 6000)
+    assert w.line() == .Fork(3)
+}

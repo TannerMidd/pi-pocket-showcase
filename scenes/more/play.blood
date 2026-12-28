@@ -1,0 +1,270 @@
+/// The clock of a vignette: what happens when, where it waits for the visitor, and what the line shows. No drawing here.
+namespace more
+
+/// What the visitor answered to a vignette that waits.
+@derive(Copy, Eq, Show)
+pub enum Answer {
+    None
+    Yes
+    No
+}
+
+@derive(Copy, Eq, Show)
+pub struct Play {
+    pub f: Feature
+    /// Milliseconds since it started.
+    pub t: f32
+    pub answer: Answer
+    /// Its number, so that each play starts from the beginning in the view.
+    pub n: u32
+}
+
+pub fn Play.new(f: Feature, n: u32) -> Play { Play { f, t: 0.0, answer: .None, n } }
+
+/// How long it plays, in milliseconds.
+pub fn Feature.length(f: Feature) -> f32 {
+    match f {
+        .Until => 5000.0,
+        .Relay => 4400.0,
+        .Schedule => 4600.0,
+        .Priority => 4600.0,
+        .Forks => 4200.0,
+        .Background => 4800.0,
+        .Browser => 3800.0,
+        .Watch => 5200.0,
+        .Pip => 5000.0,
+        .Worktrees => 3800.0,
+        .Changes => 4200.0,
+        .Artifacts => 4200.0,
+        .Memory => 4200.0,
+        .Dictation => 4000.0,
+        .Assistant => 5200.0,
+        .Pulse => 4600.0,
+        .Extensions => 4400.0,
+    }
+}
+
+/// The time at which it stops until the visitor answers. 0 for none.
+pub fn Feature.hold(f: Feature) -> f32 {
+    match f {
+        .Memory => 1500.0,
+        .Dictation => 2900.0,
+        .Extensions => 1900.0,
+        _ => 0.0,
+    }
+}
+
+/// When the line gets a bright pulse: something was saved, sent, or came in.
+priv fn Feature.cue(f: Feature, i: u64) -> f32 {
+    let c: [f32; 4] = match f {
+        .Until => [1200.0, 2700.0, 4200.0, 0.0],
+        .Relay => [900.0, 3100.0, 0.0, 0.0],
+        .Schedule => [3000.0, 0.0, 0.0, 0.0],
+        .Priority => [900.0, 2100.0, 3400.0, 0.0],
+        .Forks => [1100.0, 0.0, 0.0, 0.0],
+        .Background => [500.0, 3400.0, 0.0, 0.0],
+        .Browser => [1500.0, 2700.0, 0.0, 0.0],
+        .Watch => [1500.0, 2800.0, 4500.0, 0.0],
+        .Pip => [900.0, 3500.0, 0.0, 0.0],
+        .Worktrees => [700.0, 0.0, 0.0, 0.0],
+        .Changes => [1300.0, 2500.0, 3700.0, 0.0],
+        .Artifacts => [400.0, 1700.0, 3000.0, 0.0],
+        .Memory => [1600.0, 0.0, 0.0, 0.0],
+        .Dictation => [3000.0, 0.0, 0.0, 0.0],
+        .Assistant => [2300.0, 0.0, 0.0, 0.0],
+        .Pulse => [900.0, 1700.0, 2500.0, 3300.0],
+        .Extensions => [2000.0, 3400.0, 0.0, 0.0],
+    }
+    if i < 4 { c[i] } else { 0.0 }
+}
+
+pub fn Play.holds(p: Play) -> bool { p.f.hold() > 0.0 && p.t >= p.f.hold() && p.answer == .None }
+
+pub fn Play.done(p: Play) -> bool { p.t >= p.f.length() }
+
+/// Lets `ms` pass. True when a cue passed.
+pub fn Play.step(mut p: Play, ms: f32) -> bool {
+    if p.done() || p.holds() { return false }
+    let from = p.t
+    p.t = std.f32.min(p.t + ms, p.f.length())
+    let hold = p.f.hold()
+    if hold > 0.0 && p.answer == .None { p.t = std.f32.min(p.t, hold) }
+    for i in 0..4 {
+        let c = p.f.cue(i)
+        if c > 0.0 && from < c && p.t >= c { return true }
+    }
+    false
+}
+
+/// The visitor answers. Only a vignette that waits listens.
+pub fn Play.reply(mut p: Play, a: Answer) -> bool {
+    if !p.holds() || a == .None { return false }
+    p.answer = a
+    true
+}
+
+/// What the line shows of it.
+pub fn Play.line(p: Play) -> kit.LineState {
+    if p.holds() { return .Waiting(0.47) }
+    if p.done() {
+        return match p.f {
+            .Forks => .Fork(2),
+            .Worktrees => .Fork(3),
+            _ => .Idle,
+        }
+    }
+    match p.f {
+        .Forks => if p.t > 1100.0 { .Fork(2) } else { .Working },
+        .Worktrees => if p.t > 500.0 { .Fork(3) } else { .Working },
+        .Priority => if p.t > 900.0 && p.t < 3400.0 { .Waiting(0.47) } else { .Working },
+        _ => .Working,
+    }
+}
+
+// ── Single vignettes ────────────────────────────────────────────────────────
+
+@derive(Copy, Eq, Show)
+pub enum Slot {
+    Empty
+    Running
+    Failed
+    Passed
+}
+
+/// Checks that `/until` runs at most.
+pub const CHECKS: u64 = 5
+/// The check that passes, counted from 0.
+priv const GOOD: u64 = 2
+
+/// Check `i` of `/until` at time `t`: two fail, the third passes, and the rest never run.
+pub fn check_at(i: u64, t: f32) -> Slot {
+    if i > GOOD { return .Empty }
+    let from: f32 = 500.0 + i.to_f32() * 1500.0
+    if t < from { return .Empty }
+    if t < from + 700.0 { return .Running }
+    if i == GOOD { .Passed } else { .Failed }
+}
+
+/// The product's own words in the bar above the message box.
+pub fn until_bar(t: f32) -> str {
+    let failed: u64 = 0
+    for i in 0..CHECKS {
+        let c = check_at(i, t)
+        if c == .Failed { failed += 1 }
+        if c == .Passed { let k = i + 1; return "`npm test` passes (check $k of $CHECKS)." }
+    }
+    if failed == 0 { "`npm test` passes." } else { "`npm test` passes · check $failed of $CHECKS failed." }
+}
+
+/// Seconds left on the schedule. Two hours pass in a moment.
+pub fn left_at(t: f32) -> u32 {
+    let u = std.f32.clamp((t - 600.0) / 2400.0, 0.0, 1.0)
+    // It starts slowly, so that the visitor reads the clock first.
+    std.f32.ceil(7200.0 * (1.0 - u * u)).to_u32()
+}
+
+priv fn two(n: u32) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+pub fn clock(secs: u32) -> str {
+    let h = secs / 3600
+    let m = two(secs / 60 % 60)
+    let s = two(secs % 60)
+    "$h:$m:$s"
+}
+
+/// The groups of Priority, in the product's order.
+@derive(Copy, Eq, Show)
+pub enum Group {
+    NeedsYou
+    Ready
+    Working
+    Quiet
+}
+
+pub fn Group.at(i: u64) -> Group {
+    match i {
+        0 => .NeedsYou,
+        1 => .Ready,
+        2 => .Working,
+        _ => .Quiet,
+    }
+}
+
+pub fn Group.name(g: Group) -> str {
+    match g {
+        .NeedsYou => "Needs you",
+        .Ready => "Ready to read",
+        .Working => "Working",
+        .Quiet => "Quiet",
+    }
+}
+
+pub const SESSIONS: u64 = 5
+
+pub fn session_name(i: u64) -> str {
+    match i {
+        0 => "Keyboard checkout",
+        1 => "Optimize product photos",
+        2 => "Retry failed webhooks",
+        3 => "Refund rounding",
+        _ => "Paginate order history",
+    }
+}
+
+/// The group of session `i` at time `t`: one starts to wait, one ends, and the first goes on after an answer.
+pub fn group_at(i: u64, t: f32) -> Group {
+    match i {
+        0 => if t >= 900.0 && t < 3400.0 { .NeedsYou } else { .Working },
+        1 => if t >= 2100.0 { .Ready } else { .Working },
+        2 => .Working,
+        3 => .Ready,
+        _ => .Quiet,
+    }
+}
+
+/// Where the heads and the rows are, in rows of the list. An empty group has no head, and Quiet is folded.
+@derive(Copy, Eq, Show)
+pub struct Layout {
+    pub heads: [f32; 4]
+    pub counts: [u32; 4]
+    pub rows: [f32; 5]
+}
+
+pub fn layout_at(t: f32) -> Layout {
+    let l = Layout { heads: [-1.0, -1.0, -1.0, -1.0], counts: [0u32, 0u32, 0u32, 0u32], rows: [-1.0, -1.0, -1.0, -1.0, -1.0] }
+    let y: f32 = 0.0
+    for g in 0..4 {
+        let group = Group.at(g)
+        for i in 0..SESSIONS { if group_at(i, t) == group { l.counts[g] += 1 } }
+        if l.counts[g] == 0 { continue }
+        l.heads[g] = y
+        y += 0.8
+        if group == .Quiet { continue }
+        for i in 0..SESSIONS {
+            if group_at(i, t) != group { continue }
+            l.rows[i] = y
+            y += 1.0
+        }
+        y += 0.15
+    }
+    l
+}
+
+/// The words of `text` that have arrived `at` milliseconds after the first one.
+pub fn heard(text: str, at: f32, each: f32) -> str {
+    if at <= 0.0 { return "" }
+    let words = text.split(" ")
+    let n = std.num.min((at / each).to_u64() + 1, words.len())
+    let out = std.bytes.Bytes.new()
+    for i in 0..n {
+        if i > 0 { out.push_byte(' ') }
+        out.push_str(words[i])
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// Lines added so far in a worktree.
+pub fn grown(total: u32, t: f32, from: f32, to: f32) -> u32 {
+    let u = std.f32.clamp((t - from) / (to - from), 0.0, 1.0)
+    std.f32.round(total.to_f32() * u).to_u32()
+}

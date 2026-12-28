@@ -1,0 +1,115 @@
+namespace finale
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    kit.scene(mut v, .Finale, .Move, .Down) { v =>
+        kit.anchor(mut v, .Finale, 0)
+        kit.anchor(mut v, .Finale, 1)
+        v.div { v =>
+            v.class("wrap fi-wrap")
+            kit.title(mut v, .Finale, "Start your own run")
+            v.p { v =>
+                v.class("lead fi-past")
+                if s.past is .Some(p) { v.text(p.words()) }
+            }
+            command(s, mut v)
+            v.div { v =>
+                v.class("fi-ways")
+                v.role("group")
+                v.aria_label("Which command")
+                way(s, .Try, "Try it", "npx pi-pocket", "", mut v)
+                way(s, .Keep, "Keep it", "npm install -g pi-pocket,", "then pi-pocket", mut v)
+            }
+            v.div { v =>
+                v.class("fi-facts")
+                v.p { v => v.text("It runs on your machine, with your models. It needs Node.js 22.19 or newer.") }
+                v.p { v => v.text("Its launcher shows a sign-in link and a QR code. They sign you in as the owner, so keep them private.") }
+            }
+        }
+        v.el("footer") { v =>
+            v.class("wrap fi-foot")
+            v.nav { v =>
+                v.aria_label("Pi Pocket")
+                link(mut v, "https://github.com/TannerMidd/pi-pocket/releases/latest", "Installers")
+                link(mut v, "https://tannermidd.github.io/pi-pocket/docs/", "Documents")
+                link(mut v, "https://github.com/TannerMidd/pi-pocket", "Source")
+            }
+            v.p { v =>
+                v.text("Pi Pocket has the MIT license. This site is built in ")
+                v.a("https://blood-lang.org") { v => v.text("Blood") }
+                v.text("; the JavaScript runtime of its framework is not.")
+            }
+        }
+    }
+}
+
+priv fn link(mut v: web.View<Msg>, href: str, text: str) {
+    v.a(href) { v => v.text(text) }
+}
+
+/// The large thing: the command is the button that copies it.
+priv fn command(s: State, mut v: web.View<Msg>) {
+    let full = s.typer.way.command()
+    let cols = s.typer.way.columns()
+    v.div { v =>
+        v.class("fi-stage")
+        v.button { v =>
+            v.id("fi-cmd")
+            v.type_attr("button")
+            v.class(if s.typer.shown.contains("\n") { "fi-cmd is-two" } else { "fi-cmd" })
+            v.style_attr("--n:$cols")
+            v.aria_label("Copy the command ${full.replace("\n", ", then ")}")
+            v.client_copy(full, "")
+            v.on_click(.Copied)
+            // Two lines leave room beside the second one. The line comes in through it.
+            kit.anchor(mut v, .Finale, 2)
+            let lines = s.typer.shown.split("\n")
+            let last = lines.len() - 1
+            for i in 0..lines.len() {
+                v.span { v =>
+                    v.key("l$i")
+                    v.class("fi-line")
+                    v.span { v =>
+                        v.class("fi-text")
+                        v.text(lines[i])
+                    }
+                    if i == last { cursor(s, mut v) }
+                }
+            }
+        }
+        v.p { v =>
+            v.class(if s.copied { "fi-hint is-copied" } else { "fi-hint" })
+            v.role("status")
+            v.text(if s.copied { "Copied. Paste it in a terminal." } else { "Press the command to copy it." })
+        }
+    }
+}
+
+/// The line ends here.
+priv fn cursor(s: State, mut v: web.View<Msg>) {
+    let n = s.copies
+    v.span { v =>
+        v.key("cursor")
+        v.class("fi-cursor")
+        v.aria_hidden()
+        kit.anchor(mut v, .Finale, 3)
+        if s.copied {
+            v.span { v =>
+                v.key("ring$n")
+                v.class("fi-ring")
+            }
+        }
+    }
+}
+
+priv fn way(s: State, w: Way, name: str, cmd: str, next: str, mut v: web.View<Msg>) {
+    let on = s.typer.way == w
+    v.button { v =>
+        v.type_attr("button")
+        v.class(if on { "fi-way is-on" } else { "fi-way" })
+        v.aria("pressed", if on { "true" } else { "false" })
+        v.on_click(.Pick(w))
+        v.strong { v => v.text(name) }
+        v.code { v => v.text(cmd) }
+        if !next.is_empty() { v.code { v => v.text(next) } }
+    }
+}

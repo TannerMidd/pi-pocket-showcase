@@ -1,0 +1,164 @@
+/// What the visitor chose, and the circles that bring it to the page. No drawing here.
+namespace themes
+
+/// The product's words (`docs/extensions/themes.md`): a theme is the look and the layout, colors are the palette.
+@derive(Copy, Eq, Show)
+pub enum Kind {
+    Theme
+    Colors
+}
+
+pub fn kind_of(t: kit.Theme) -> Kind {
+    match t {
+        .Pocket => .Theme,
+        .Lantern => .Theme,
+        _ => .Colors,
+    }
+}
+
+/// One circle on its way over the page. `x` and `y` are in the section, in pixels.
+@derive(Copy, Eq, Show)
+pub struct Wave {
+    pub id: u32
+    pub theme: kit.Theme
+    pub x: f32
+    pub y: f32
+    pub r: f32
+    /// It covers the window and goes away now.
+    pub full: bool
+}
+
+/// Circles on the page at one time. More would only cost the visitor's battery.
+pub const MAX_WAVES: u64 = 8
+
+pub struct Look {
+    /// What the visitor chose last.
+    pub on: kit.Theme
+    /// The theme whose layout is in use. Colors do not change it.
+    pub layout: kit.Theme
+    /// How many different looks were on, as one bit each.
+    pub tried: u32
+    pub waves: Vec<Wave>
+    priv next: u32
+}
+
+pub fn Look.new(t: kit.Theme) -> Look {
+    let l = Look { on: t, layout: .Pocket, tried: 0, waves: [], next: 1 }
+    l.choose(t)
+    l
+}
+
+/// Chooses a look. A theme changes the layout; colors leave it as it is. False if it was on already.
+pub fn Look.choose(mut l: Look, t: kit.Theme) -> bool {
+    let again = l.on == t && l.tried != 0
+    l.on = t
+    if kind_of(t) == .Theme { l.layout = t }
+    l.tried = l.tried | (1u32 << index(t).to_u32())
+    !again
+}
+
+pub fn Look.count(l: Look) -> u32 {
+    let n: u32 = 0
+    for i in 0u32..N.to_u32() { n += (l.tried >> i) & 1u32 }
+    n
+}
+
+pub fn index(t: kit.Theme) -> u64 {
+    for i in 0..N { if kit.Theme.at(i) is .Some(k) && k == t { return i } }
+    0
+}
+
+/// Starts the circle of the look that is on. Returns its id.
+pub fn Look.wave(mut l: Look, x: f32, y: f32, r: f32) -> u32 {
+    let id = l.next
+    l.next += 1
+    if l.waves.len() >= MAX_WAVES { let _ = l.waves.remove(0) ?? return id }
+    l.waves.push(Wave { id, theme: l.on, x, y, r, full: false })
+    id
+}
+
+/// Circle `id` covers the window. Only the newest one changes the page: an older one stays under it until then.
+/// Returns the look that the page must take now.
+pub fn Look.covered(mut l: Look, id: u32) -> Option<kit.Theme> {
+    let n = l.waves.len()
+    if n == 0 || l.waves[n - 1].id != id { return .None }
+    l.waves[n - 1].full = true
+    let w = l.waves[n - 1]
+    l.waves.retain({ k => k.id == id })
+    .Some(w.theme)
+}
+
+/// Circle `id` has faded out.
+pub fn Look.gone(mut l: Look, id: u32) -> bool {
+    let n = l.waves.len()
+    l.waves.retain({ k => k.id != id || !k.full })
+    l.waves.len() != n
+}
+
+/// The distance from (`x`, `y`) to the farthest corner of the window. `top` is where the window starts in the section.
+pub fn reach(x: f32, y: f32, top: f32, w: f32, h: f32) -> f32 {
+    let dx = std.f32.max(x, w - x)
+    let dy = std.f32.max(y - top, top + h - y)
+    std.f32.ceil(std.f32.sqrt(dx * dx + dy * dy) + 40.0)
+}
+
+/// What the choice did. It goes in a `role="status"`.
+pub fn Look.says(l: Look) -> str {
+    let kept = l.layout.label()
+    match l.on {
+        .Pocket => "Pocket is a theme, and the app’s own look: rounded panels, your messages on the right, Pi’s replies on the left.",
+        .Lantern => "Lantern is a theme. It changes the layout too: one readable column, quiet tool calls, and warm colors of its own.",
+        .Gruvbox => "Gruvbox is a set of colors from Omarchy. The $kept layout stays.",
+        .Hackerman => "Hackerman is a set of colors from Omarchy. The $kept layout stays.",
+        .Latte => "Catppuccin Latte is a set of colors from Omarchy, and a light one. The $kept layout stays.",
+    }
+}
+
+// ── The run in the window ───────────────────────────────────────────────────
+
+/// The same run in every slice. It goes on while the looks change.
+@derive(Copy, Eq, Show)
+pub struct Work {
+    pub ms: f32
+    /// Test files that have passed.
+    pub done: u64
+}
+
+/// How long one test file takes, in milliseconds.
+priv const FILE_MS: f32 = 1900.0
+
+pub fn Work.new() -> Work { Work { ms: 0.0, done: 0 } }
+
+/// Lets `ms` pass. True when a file has passed or the clock shows another second.
+pub fn Work.step(mut w: Work, ms: f32) -> bool {
+    let before = w.secs()
+    w.ms += ms
+    let done: u64 = (w.ms / FILE_MS).to_u64()
+    let moved = done != w.done
+    w.done = done
+    moved || w.secs() != before
+}
+
+pub fn Work.secs(w: Work) -> u64 { (w.ms / 1000.0).to_u64() }
+
+/// `7s`, `1m 04s`.
+pub fn Work.clock(w: Work) -> str {
+    let s = w.secs()
+    if s < 60 { return "${s}s" }
+    let m = s / 60
+    let r = s % 60
+    if r < 10 { "${m}m 0${r}s" } else { "${m}m ${r}s" }
+}
+
+pub fn file(i: u64) -> str {
+    match i % 8 {
+        0 => "test/shipping.test.js",
+        1 => "test/cart.test.js",
+        2 => "test/coupons.test.js",
+        3 => "test/checkout.test.js",
+        4 => "test/orders.test.js",
+        5 => "test/refunds.test.js",
+        6 => "test/taxes.test.js",
+        _ => "test/webhooks.test.js",
+    }
+}
