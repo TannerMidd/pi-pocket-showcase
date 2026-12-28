@@ -80,7 +80,7 @@ pub fn Call.result(c: Call) -> str {
         .Count => "12",
         .Test => "3 passed",
         .Fix => "UPDATE 12",
-        .List => "12 lines",
+        .List => "12 orders",
         .Build => "built",
         .Help => "+1 -1",
         .Note => "+1",
@@ -122,7 +122,7 @@ pub enum Line {
 
 pub fn Line.text(l: Line) -> str {
     match l {
-        .Plan => "12 orders paid for shipping. I’ll set it to 0.",
+        .Plan => "12 orders are for exactly $$50. I’ll set their shipping to 0.",
         .Yes(c) => match c {
             .Fix => "Done. Those 12 orders ship free now.",
             .Help => "The help page now says that $$50 ships free.",
@@ -202,6 +202,8 @@ pub struct Job {
     /// The way of the line: around the gate after a no.
     pub around: bool
     pub up: bool
+    /// The question that waits was asked again after a restart.
+    pub again: bool
     priv next: u32
 }
 
@@ -212,7 +214,7 @@ pub const OWNER_MS: f32 = 6500.0
 pub fn Job.new(guest: bool) -> Job {
     let j = Job {
         beats: [], todo: [.Run(.Build), .Run(.Help), .Run(.Diff), .Run(.Deploy)],
-        at: 0.0, waited: 0.0, waited_all: 0.0, yes: 0, no: 0, guest, around: false, up: true, next: 0,
+        at: 0.0, waited: 0.0, waited_all: 0.0, yes: 0, no: 0, guest, around: false, up: true, again: false, next: 0,
     }
     j.push(.Run(.Count), .Done)
     j.push(.Run(.Test), .Done)
@@ -301,6 +303,7 @@ priv fn Job.begin(mut j: Job, what: What) -> Event {
     j.at = 0.0
     if what is .Run(c) && c.asks() {
         j.waited = 0.0
+        j.again = false
         j.push(what, .Asking)
         return .Asked(c)
     }
@@ -332,14 +335,17 @@ pub fn Job.decide(mut j: Job, allow: bool, who: Who) -> bool {
     true
 }
 
-/// The server went down or came back. A question that waits is saved and still waits. A call that ran is closed, and
-/// Pi starts a new one, which the guard judges again.
+/// The server went down or came back. The guard asks an open question again, because only answers are saved. A call that
+/// ran is closed, and Pi starts a new one, which the guard judges again, also when a person allowed the first.
 pub fn Job.server(mut j: Job, up: bool) {
     if j.up == up { return }
     j.up = up
     if !up { return }
     let .Some(b) = j.open() else { return }
-    if b.mark == .Asking { return }
+    if b.mark == .Asking {
+        j.again = true
+        return
+    }
     let n = j.beats.len() - 1
     match b.what {
         // A model request is sent again.

@@ -18,6 +18,138 @@ priv fn wait(mut r: Room, ms: u32) {
     for _ in 0u32..ms / 50 { let _ = r.step(50.0) }
 }
 
+/// Passes time until the step that runs now is over.
+priv fn end_step(mut r: Room) -> Event {
+    let n = r.turns.len()
+    let id = r.turns[n - 1].id
+    for _ in 0..400 {
+        let e = r.step(50.0)
+        for t in r.turns { if t.id == id && t.mark != .Live { return e } }
+    }
+    .Nothing
+}
+
+/// A room where nobody but the test does anything.
+priv fn quiet() -> Room {
+    let r = Room.new()
+    r.next_in = 1.0e9
+    r
+}
+
+/// A quiet room whose last words run now, with nothing after them.
+priv fn last_words() -> Room {
+    let r = quiet()
+    r.plan = [act("", "The checkout takes discount codes now.", "")]
+    let _ = end_step(mut r)
+    r
+}
+
+priv fn texts(r: Room) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in r.turns { if t.part is .Message(_, _) { out.push(t.act.text.clone()) } }
+    out
+}
+
+test "all steers join after the tool that runs, and a queued message does not" {
+    let r = quiet()
+    let _ = r.send(.You, .Steer, "one")
+    let _ = r.send(.Mia, .Queue, "later")
+    let _ = r.send(.Jonas, .Steer, "nobody")
+    r.people[2].here = true
+    let _ = r.send(.Jonas, .Steer, "two")
+    assert end_step(mut r) == .Landed
+    assert texts(r) == [FIRST.clone(), "one", "two"]
+    assert r.landed == [Who.You, Who.Jonas]
+    assert r.inbox.len() == 1
+}
+
+test "a steer during Pi's words waits for the tool that belongs to them" {
+    let r = quiet()
+    let _ = end_step(mut r)
+    let n = r.turns.len()
+    assert r.turns[n - 1].act.tool.is_empty()
+    let _ = r.send(.You, .Steer, "one")
+    assert end_step(mut r) == .Changed
+    assert place(r, "one") is .None
+    assert end_step(mut r) == .Landed
+    assert place(r, "one") is .Some(_)
+}
+
+test "at the end of a run all that waits starts 1 run together, in the order of sending" {
+    let r = last_words()
+    let _ = r.send(.Mia, .Queue, OTHERS_PI[1])
+    let _ = r.send(.You, .Steer, DRAFTS[0])
+    let _ = r.send(.Mia, .Queue, OTHERS_PI[4])
+    assert end_step(mut r) == .Landed
+    assert r.inbox.is_empty()
+    assert texts(r) == [FIRST.clone(), OTHERS_PI[1].clone(), DRAFTS[0].clone(), OTHERS_PI[4].clone()]
+    assert r.busy()
+    // 1 run has 1 test at its end.
+    let checks: u32 = 0
+    for a in r.plan { if a.tool == "bash" { checks += 1 } }
+    assert checks == 1
+}
+
+test "Pi stops when the person it works for may no longer steer" {
+    let r = quiet()
+    let _ = r.send(.Mia, .Queue, "still waits")
+    let _ = r.send(.You, .Interrupt, DRAFTS[0])
+    let _ = r.send(.You, .Queue, "forget me")
+    assert r.set_steers(.You, false) == .Broke
+    assert !r.busy()
+    assert r.halted
+    assert r.inbox.len() == 1
+    let _ = r.step(5000.0)
+    assert !r.busy()
+    // The next message takes along what still waited, before itself.
+    assert r.send(.Mia, .Steer, "go on") == .Landed
+    let t = texts(r)
+    assert t[t.len() - 2] == "still waits"
+    assert t[t.len() - 1] == "go on"
+    assert !r.halted
+}
+
+test "a run for someone else goes on when the visitor may no longer steer" {
+    let r = quiet()
+    let _ = r.send(.You, .Queue, "forget me")
+    assert r.set_steers(.You, false) == .People
+    assert r.busy()
+    assert !r.halted
+    assert r.inbox.is_empty()
+}
+
+test "an interrupt keeps only the words that were there" {
+    let r = quiet()
+    let _ = end_step(mut r)
+    let _ = r.step(900.0)
+    let n = r.turns.len() - 1
+    let whole = r.turns[n].act.text.clone()
+    let shown = said(whole, r.progress())
+    assert !shown.is_empty()
+    assert shown.len() < whole.len()
+    let _ = r.send(.You, .Interrupt, "stop")
+    assert r.turns[n].mark == .Stopped
+    assert r.turns[n].act.text == shown
+}
+
+test "an interrupt before the first word leaves no empty answer" {
+    let r = quiet()
+    let _ = end_step(mut r)
+    let n = r.turns.len()
+    let _ = r.send(.You, .Interrupt, "stop")
+    assert r.turns[n - 1].part == .Message(.You, .Sent(.Interrupt))
+}
+
+test "after a stop the others start Pi again, also with a full queue" {
+    let r = Room.new()
+    wait(mut r, 1500)
+    let _ = r.send(.You, .Interrupt, DRAFTS[0])
+    let _ = r.send(.Mia, .Queue, "a")
+    let _ = r.send(.Mia, .Queue, "b")
+    assert r.set_steers(.You, false) == .Broke
+    assert until_landed(mut r, "b")
+}
+
 test "a steer joins after the open step, before a message that was queued earlier" {
     let r = Room.new()
     assert r.send(.You, .Queue, "queued first") == .Changed
@@ -68,7 +200,8 @@ test "a message to a free Pi starts at once in every mode" {
         let n = r.turns.len() - 1
         r.turns[n].mark = .Done
         assert !r.busy()
-        assert r.send(.You, m, "hello") == .Landed(.You)
+        assert r.send(.You, m, "hello") == .Landed
+        assert r.landed == [Who.You]
         assert r.busy()
         assert r.inbox.is_empty()
     }
@@ -115,12 +248,12 @@ test "a viewer reads and chats, but never sends to Pi, drives or asks" {
     assert !r.take(.Ada)
     assert r.say(.Ada, "hi people")
     let _ = r.send(.You, .Queue, "forget me")
-    assert r.set_steers(.You, false)
+    assert r.set_steers(.You, false) != .Nothing
     for m in r.inbox { assert m.who != .You }
     assert r.steerers() == 2
     assert r.send(.You, .Steer, "hi Pi") == .Nothing
     assert r.say(.You, "still here")
-    assert r.set_steers(.You, true)
+    assert r.set_steers(.You, true) == .People
     assert r.may_send(.You)
 }
 
@@ -151,7 +284,7 @@ test "10 minutes alone: Pi always gets new work, and nothing piles up" {
     let r = Room.new()
     let landed: u32 = 0
     for _ in 0..12000 {
-        if r.step(50.0) is .Landed(_) { landed += 1 }
+        if r.step(50.0) == .Landed { landed += 1 }
         assert r.inbox.len() <= 3
         assert r.turns.len() <= KEEP
         assert r.chat.len() <= KEEP
@@ -165,7 +298,7 @@ test "10 minutes with another driver end no worse" {
     let _ = r.take(.You)
     let _ = r.hand(.You, .Jonas)
     let landed: u32 = 0
-    for _ in 0..12000 { if r.step(50.0) is .Landed(w) { assert w == .Jonas; landed += 1 } }
+    for _ in 0..12000 { if r.step(50.0) == .Landed { assert r.landed == [Who.Jonas]; landed += 1 } }
     assert landed > 15
     assert r.driver == .Some(.Jonas)
 }
