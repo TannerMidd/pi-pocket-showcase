@@ -134,7 +134,7 @@ pub fn verdict(s: State) -> str {
             "`$t` may have done part of its work, so Pi Pocket doesn’t replay it. Pi was told, and decides what to do."
         }
         .NothingOpen => "Nothing was running, so nothing was lost.",
-        .GaveUp(_) => "You cut off the same request 4 times, and Pi Pocket retries it $RETRIES times by default. Every saved step is still here.",
+        .GaveUp(_) => "Pi Pocket retries a request $RETRIES times by default, and you cut off every try. Every saved step is still here.",
     }
     "$lead$said"
 }
@@ -177,7 +177,7 @@ priv fn memory(s: State, mut v: web.View<Msg>) {
                 .Stopped => v.p { v =>
                     v.key("stopped")
                     v.class("tube-done")
-                    v.text("You win. No retries left.")
+                    v.text("You win.\nNo retries left.")
                 },
                 .Running => now(s, mut v),
             }
@@ -281,7 +281,7 @@ priv fn row(r: Row, i: u64, mut v: web.View<Msg>) {
             let k = r.starts
             v.text(match r.state {
                 .Open => if k > 1 { "start $k" } else { "started" },
-                .Cut => if r.step.replay() == .Resend { "no retries left" } else { "cut off" },
+                .Cut => if r.step.replay() == .Resend { "stopped" } else { "cut off" },
                 .Saved => if k > 1 { "${r.step.result()}, start $k" } else { r.step.result() },
             })
         }
