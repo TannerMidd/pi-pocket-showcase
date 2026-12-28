@@ -1,0 +1,86 @@
+/// The command that writes itself, and what the visitor's own run says. Nothing here draws.
+namespace finale
+
+@derive(Copy, Eq, Show)
+pub enum Way {
+    /// Once, with nothing installed for good.
+    Try
+    /// The permanent install.
+    Keep
+}
+
+pub fn Way.command(w: Way) -> str {
+    match w {
+        .Try => "npx pi-pocket",
+        .Keep => "npm install -g pi-pocket\npi-pocket",
+    }
+}
+
+/// The longest line of the command. The size of the letters follows from it.
+pub fn Way.columns(w: Way) -> u64 {
+    let most: u64 = 0
+    for l in w.command().split("\n") { most = std.num.max(most, l.len()) }
+    most
+}
+
+/// One letter in this many milliseconds. Deleting is faster.
+priv const TYPE_MS: f32 = 42.0
+priv const DELETE_MS: f32 = 16.0
+
+/// A text on its way to another one: it goes back to what both share, then writes the rest.
+pub struct Typer {
+    pub way: Way
+    pub shown: str
+    pub wait: f32
+}
+
+pub fn Typer.done(way: Way) -> Typer { Typer { way, shown: way.command(), wait: 0.0 } }
+
+pub fn Typer.is_done(t: Typer) -> bool { t.shown == t.way.command() }
+
+/// Moves on by `ms`. Gives `true` if the text changed.
+pub fn Typer.step(mut t: Typer, ms: f32) -> bool {
+    let goal = t.way.command()
+    if t.shown == goal { return false }
+    t.wait += ms
+    let changed = false
+    while t.shown != goal {
+        if goal.starts_with(t.shown) {
+            if t.wait < TYPE_MS { break }
+            t.wait -= TYPE_MS
+            t.shown = goal[0..t.shown.len() + 1].clone()
+        } else {
+            if t.wait < DELETE_MS { break }
+            t.wait -= DELETE_MS
+            t.shown = t.shown[0..t.shown.len() - 1].clone()
+        }
+        changed = true
+    }
+    if t.shown == goal { t.wait = 0.0 }
+    changed
+}
+
+/// What scene 2 saved about the visitor's run: how often its server died, and whether the run got to its end.
+@derive(Copy, Eq, Show)
+pub struct Past {
+    pub kills: u32
+    pub finished: bool
+}
+
+/// Reads the format of `kill.Run.encode`: `1|kills|rows|todo`. `.None` for anything else, and for 0 kills.
+pub fn past(raw: str) -> Option<Past> {
+    let p = raw.split("|")
+    if p.len() != 4 || p[0] != "1" { return .None }
+    let kills = std.num.parse_u64(p[1]) ?? return .None
+    if kills == 0 || kills > 1000000 { return .None }
+    let open = false
+    // A row is a step, its state, and how often it started. `o` is a step that still runs.
+    for r in p[2].split(",") { if r.len() >= 2 && r.byte(1) == 'o' { open = true } }
+    .Some(Past { kills: kills.to_u32(), finished: p[3].is_empty() && !open && !p[2].is_empty() })
+}
+
+pub fn Past.words(p: Past) -> str {
+    let n = p.kills
+    let times = if n == 1 { "once" } else if n == 2 { "twice" } else { "$n times" }
+    if p.finished { "You killed the server $times. The run finished anyway." } else { "You killed the server $times. The run is still going." }
+}

@@ -1,46 +1,100 @@
-/// Placeholder for scene 9. See `ENGINE.md` for the contract. Its agent replaces this file.
+/// Scene 9: the line ends in the cursor of the install command, and writes it.
 namespace finale
 
 @derive(Copy, Eq, Show)
 pub enum Msg {
+    Pick(Way)
+    Copied
     Move
     Down
 }
 
-@derive(Copy)
 pub struct State {
     pub tick: kit.Ticker
+    pub typer: Typer
+    /// The command wrote itself once, when it came on screen.
+    pub opened: bool
+    /// How often the visitor copied. Each time the cursor flashes again.
+    pub copies: u32
+    /// The way that was copied last, until the visitor picks another one.
+    pub copied: bool
+    pub past: Option<Past>
 }
 
-pub fn new(_init: str) -> State { State { tick: kit.Ticker.new() } }
+priv const KEY: str = "pi-pocket-showcase.run"
+priv const REQ_PAST: u32 = 20
+
+pub fn new(_init: str) -> State {
+    State { tick: kit.Ticker.new(), typer: Typer.done(.Try), opened: false, copies: 0, copied: false, past: .None }
+}
 
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
-    s.tick.start(mut cmds, "#finale")
-    // Shows what the line can do here, until the scene drives it.
-    kit.line_set(mut cmds, .Finale, .Working)
+    // The clock runs when the command is on screen, not when the edge of the scene is.
+    s.tick.start(mut cmds, "#fi-cmd")
+    cmds.storage_get(REQ_PAST, KEY)
+    follow(mut cmds)
 }
 
-pub fn on(mut _s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+/// The engine finds the anchors again when it gets a state. So the line's end stays in the cursor.
+priv fn follow(mut cmds: web.Cmds<Msg>) { kit.line_set(mut cmds, .Finale, .Working) }
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
     match msg {
-        .Move => kit.pointer_send(mut cmds, ev, false),
-        .Down => kit.pointer_send(mut cmds, ev, true),
+        .Pick(way) => {
+            if s.typer.way == way { return false }
+            s.typer.way = way
+            s.opened = true
+            s.copied = false
+            if s.tick.calm() { s.typer = Typer.done(way) }
+            follow(mut cmds)
+            true
+        }
+        .Copied => {
+            // The browser part copies the whole command, also while it is being written.
+            s.copies += 1
+            s.copied = true
+            kit.line_pulse(mut cmds, .Finale)
+            true
+        }
+        .Move => {
+            kit.pointer_send(mut cmds, ev, false)
+            false
+        }
+        .Down => {
+            kit.pointer_send(mut cmds, ev, true)
+            false
+        }
     }
-    false
 }
 
 pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
-    let _ = s.tick.on_host(ev, mut cmds)
-    false
-}
-
-pub fn draw(_s: State, mut v: web.View<Msg>) {
-    kit.scene(mut v, .Finale, .Move, .Down) { v =>
-        kit.anchor(mut v, .Finale, 0)
-        kit.anchor(mut v, .Finale, 1)
-        kit.anchor(mut v, .Finale, 2)
-        v.div { v =>
-            v.class("wrap")
-            kit.title(mut v, .Finale, "Start your own run")
+    match s.tick.on_host(ev, mut cmds) {
+        .Frame(dt) => {
+            if !s.opened {
+                s.opened = true
+                if !s.tick.calm() { s.typer.shown = "" }
+                return true
+            }
+            if !s.typer.step(dt) { return false }
+            follow(mut cmds)
+            return true
         }
+        .View => {
+            // The visitor may have been in scene 2 again since the last time.
+            if s.tick.on_screen() { cmds.storage_get(REQ_PAST, KEY) }
+            return false
+        }
+        .Other => {}
+    }
+    match ev {
+        .Storage(id, value) => {
+            if id != REQ_PAST { return false }
+            let p = past(value)
+            if p == s.past { return false }
+            s.past = p
+            follow(mut cmds)
+            true
+        }
+        _ => false,
     }
 }

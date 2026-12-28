@@ -374,4 +374,4 @@ pub fn extensions(p: Play, mut v: web.View<Msg>) {
     }
 }
 
-priv const CODE: str = "const wordCount = defineTool({\n  name: \"my_word_count\",\n  parameters: obj({ text: str({}) }),\n  replay: \"safe\",\n  execute: async ({ text }) => ({\n    output: [{ type: \"text\", text: count(text) }],\n  }),\n});"
+priv const CODE: str = "const wordCount = defineTool({\n  name: \"my_word_count\",\n  parameters: obj({ text: str({}) }),\n  replay: \"safe\",\n  execute: async ({ text }) => ({\n    output: [{\n      type: \"text\", text: count(text)\n    }],\n  }),\n});"

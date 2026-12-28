@@ -1,7 +1,80 @@
 namespace finale
 
-test "the server's HTML has the heading" {
+priv fn frames(mut s: State, mut cmds: web.Cmds<Msg>, ms: u32) {
+    for _ in 0..ms / 20 { let _ = host(mut s, web.HostEvent.decode(1, 901, "0,20,1,1440,900,0"), mut cmds) }
+}
+
+priv fn open(mut cmds: web.Cmds<Msg>) -> State {
+    let s = new("")
+    init(mut s, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "1,1"), mut cmds)
+    s
+}
+
+test "the command writes itself, and ends exact" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    frames(mut s, mut cmds, 60)
+    assert s.typer.shown.len() < 4
+    frames(mut s, mut cmds, 3000)
+    assert s.typer.shown == "npx pi-pocket"
+}
+
+test "another way keeps the letters that both share" {
+    let t = Typer.done(.Try)
+    t.way = .Keep
+    let least = t.shown.len()
+    for _ in 0..400 {
+        let _ = t.step(16.0)
+        least = std.num.min(least, t.shown.len())
+    }
+    assert least == "np".len()
+    assert t.shown == "npm install -g pi-pocket\npi-pocket"
+    assert !t.step(16.0)
+}
+
+test "fast changes always end on the last choice" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    for i in 0u32..41u32 {
+        let _ = on(mut s, .Pick(if i % 2 == 0 { .Keep } else { .Try }), web.Event.empty(), mut cmds)
+        frames(mut s, mut cmds, 20 * (i % 7))
+    }
+    frames(mut s, mut cmds, 4000)
+    assert s.typer.way == .Keep
+    assert s.typer.is_done()
+}
+
+test "with less motion the command is there at once" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    s.tick.view.reduced = true
+    let _ = on(mut s, .Pick(.Keep), web.Event.empty(), mut cmds)
+    assert s.typer.is_done()
+}
+
+test "the visitor's run comes back in one sentence, or not at all" {
+    assert past("") == .None
+    assert past("nonsense") == .None
+    assert past("2|3|ps1,|") == .None
+    assert past("1|0|ps1,|") == .None
+    assert past("1|x|ps1,|") == .None
+    let .Some(a) = past("1|3|rs1,es2,|") else { assert false; return }
+    assert a.words() == "You killed the server 3 times. The run finished anyway."
+    let .Some(b) = past("1|1|rs1,eo2,|t") else { assert false; return }
+    assert b.words() == "You killed the server once. The run is still going."
+}
+
+test "the server's HTML has both commands and all links" {
     let v = web.View.new<Msg>()
     draw(new(""), mut v)
-    assert v.render_html(.Static).contains("<h2")
+    let html = v.render_html(.Static)
+    assert html.contains("<h2")
+    assert html.contains("npx pi-pocket")
+    assert html.contains("npm install -g pi-pocket, then pi-pocket")
+    assert html.contains("Node.js 22.19 or newer")
+    assert html.contains("https://github.com/TannerMidd/pi-pocket/releases/latest")
+    assert html.contains("https://tannermidd.github.io/pi-pocket/docs/")
+    assert html.contains("https://blood-lang.org")
+    assert !html.contains("killed the server")
 }
