@@ -30,6 +30,8 @@ lock() {
   done
   echo $$ > target/.lock/pid
   trap 'rm -rf target/.lock' EXIT INT TERM
+  # The first time only: gets blood-web at the commit in package.lock.
+  [ -d "$BLOOD_PKG_CACHE" ] || blood pkg fetch
 }
 
 stale() { # id
