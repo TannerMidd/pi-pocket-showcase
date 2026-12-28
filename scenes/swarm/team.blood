@@ -275,10 +275,11 @@ priv fn Team.take_inbox(mut t: Team, i: u64) {
     for m in t.all[i].inbox {
         if m == j.hint { known = true }
     }
-    while !t.all[i].inbox.is_empty() {
-        let m = t.all[i].inbox.remove(0) ?? return
-        t.all[i].log.push(Line { who: .You, text: move m })
+    for k in 0..t.all[i].inbox.len() {
+        let text = t.all[i].inbox[k].clone()
+        t.all[i].log.push(Line { who: .You, text: move text })
     }
+    t.all[i].inbox.clear()
     // Only the message that this demo knows changes the work.
     let add = if known { j.hint_done.clone() } else { "Your message is noted." }
     if !t.all[i].extra.contains(add) {

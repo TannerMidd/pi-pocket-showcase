@@ -162,11 +162,11 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
         .Again => {
             if !s.team.accepted() || s.tick.now - s.accepted < 700.0 { return false }
             s.team = Team.new()
-            for i in 0..s.tree.vines.len() {
-                let node = s.tree.vines[i].node
-                s.tree.vines[i] = Vine.new()
-                s.tree.vines[i].node = node
-                s.tree.vines[i].placed = true
+            for vine in mut s.tree.vines {
+                let node = vine.node
+                vine = Vine.new()
+                vine.node = node
+                vine.placed = true
             }
             s.open = -1
             s.draft = ""

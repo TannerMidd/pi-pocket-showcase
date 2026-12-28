@@ -5,7 +5,8 @@ pub fn css() -> str {
 .scene-themes { --h: clamp(520px, 68svh, 660px); --slant: 24px; --gap: 4px; }
 .th-window, .th-space { height: var(--h); }
 .th-window { position: relative; z-index: 11; }
-.th-window::before { content: ""; position: absolute; inset: 1px; border-radius: var(--r-3); background: var(--desk); box-shadow: 0 50px 90px -30px color-mix(in srgb, var(--accent) 22%, #000); opacity: .96; }
+.th-window::before { content: ""; position: absolute; inset: 1px; border-radius: var(--r-3); background: var(--desk); box-shadow: 0 16px 34px -22px color-mix(in srgb, var(--accent) 22%, #000); opacity: .96; }
+/* The window lies above the words, for the circle. So its shadow must end before the title. */
 
 /* A slice is the whole window, cut to its part. So the text runs on from one look to the next. */
 .th-s { position: absolute; inset: 0; color: var(--text); transform: translateY(var(--y, 0)); }
@@ -113,12 +114,12 @@ pub fn css() -> str {
 }
 
 .ln-themes-0 { left: 50%; top: 0; width: 26px; height: 8px; }
-/* It goes behind the window, comes out at the side, and passes between the words. */
-.ln-themes-1 { left: 46%; top: 24%; width: 200px; height: 30px; }
-.ln-themes-2 { left: calc(100% - 4px); top: 66%; width: 14px; height: 6px; }
+/* It goes behind the window and comes out at the side. Then it passes beside the words, or between them. */
+.ln-themes-1 { left: calc(100% - 9px); top: 58%; width: 14px; height: 6px; }
+.ln-themes-2 { left: calc(100% - 9px); top: calc(100% - var(--pad) + 6px); width: 14px; height: 5px; }
 .ln-themes-3 { left: 50%; top: 100%; width: 26px; height: 8px; }
 @media (min-width: 900px) {
-  .ln-themes-1 { left: 60%; top: 30%; width: 300px; }
+  .ln-themes-1 { left: 60%; top: 30%; width: 300px; height: 30px; }
   .ln-themes-2 { left: 54.5%; top: 88%; width: 60px; height: 26px; }
 }
 "#

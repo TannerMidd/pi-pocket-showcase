@@ -14,6 +14,7 @@ priv const POINTS: u64 = DOWN * 2 + TURN + 1
 priv const FLOATS: u32 = 6
 priv const STRANDS: u32 = 7
 
+@derive(Copy)
 pub struct Shaft {
     pub w: f32
     pub h: f32
@@ -358,7 +359,8 @@ pub fn Shaft.paint(mut t: Shaft, d: Dig, cam: f32, calm: bool, dpr: f32, mut cmd
         for i in d.first..std.num.min(d.hits.len(), d.first + PAGE) { hits.push(d.hits[i].to_f32()) }
     }
     if d.open >= 0 { hits.push(d.open.to_f32()) }
-    while hits.len() < 8 { hits.push(-9.0) }
+    hits.reserve(8)
+    for _ in hits.len()..8 { hits.push(-9.0) }
     g.uniform_4fv("u_hits", hits.view_of())
     g.draw_arrays_instanced(web.GPU_TRIANGLE_STRIP, 0, ((RING + 1) * 2).to_u32(), RINGS)
 

@@ -7,14 +7,14 @@ priv const DESCRIPTION: str =
     "Pi Pocket runs the Pi coding agent on your own computer and saves every step. Play with it here: kill the server mid-run, and the run continues."
 
 /// The scenes on the page, in order. A scene that is not here has no section and no island: add it when it is finished.
-priv fn finished() -> Vec<kit.Scene> { [.Hero, .Kill, .Swarm, .Recall] }
+priv fn finished() -> Vec<kit.Scene> { [.Hero, .Kill, .Gate, .Swarm, .Crew, .Recall, .Themes, .Finale] }
 
-/// The line under the last scene while some scenes are still missing.
+/// The words before the finale while some scenes are still missing. They stay left of the line.
 priv const SOON: str = "More scenes are on the way."
 priv const SOON_CSS: str = r#"
-.soon { position: relative; padding: 150px var(--gutter) 96px; text-align: center; color: var(--muted); }
-.ln-finale-0 { left: 50%; top: 0; width: 26px; height: 8px; }
-.ln-finale-1 { left: 50%; top: 118px; width: 2px; height: 1px; }
+.soon { position: relative; padding: 24px var(--gutter); color: var(--muted); }
+.soon .wrap { text-wrap: balance; }
+.soon span { display: block; max-width: 8.5em; }
 "#
 
 priv fn spec(id: str, src: str, trigger: web.IslandTrigger) -> web.IslandSpec {
@@ -53,6 +53,16 @@ priv fn section(mut v: web.View<web.NoMsg>, scene: kit.Scene, src: str) {
         .Themes => v.island_of<web.NoMsg, themes.State, themes.Msg>(sp, themes.new, themes.draw),
         .More => v.island_of<web.NoMsg, more.State, more.Msg>(sp, more.new, more.draw),
         .Finale => v.island_of<web.NoMsg, finale.State, finale.Msg>(sp, finale.new, finale.draw),
+    }
+}
+
+priv fn soon(mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("soon")
+        v.p { v =>
+            v.class("wrap")
+            v.span { v => v.text(SOON) }
+        }
     }
 }
 
@@ -95,15 +105,9 @@ priv fn build() -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoErro
         v.class("page")
         v.island_of<web.NoMsg, line.State, line.Msg>(spec("line", line_wasm, .Load), line.new, line.draw)
         v.main_el { v =>
-            for i in 0..scenes.len() { section(mut v, scenes[i], urls[i]) }
-            if scenes.len() < kit.SCENE_COUNT {
-                v.p { v =>
-                    v.class("soon")
-                    // The line runs out to a point above the words.
-                    kit.anchor(mut v, .Finale, 0)
-                    kit.anchor(mut v, .Finale, 1)
-                    v.text(SOON)
-                }
+            for i in 0..scenes.len() {
+                if scenes[i] == .Finale && scenes.len() < kit.SCENE_COUNT { soon(mut v) }
+                section(mut v, scenes[i], urls[i])
             }
         }
     }

@@ -104,7 +104,12 @@ test "the whole story: 7 sessions, 1 question, accept, start over" {
     // A double press on "Accept" does not start over.
     assert !press(mut s, .Again, mut cmds)
     play(mut s, mut cmds, 1000)
+    s.tree.vines[2].head = 1.0
+    s.tree.vines[2].node = Spot { x: 40.0, y: 90.0 }
     assert press(mut s, .Again, mut cmds)
+    assert s.tree.vines[2].head == 0.0
+    assert s.tree.vines[2].placed
+    assert s.tree.vines[2].node == Spot { x: 40.0, y: 90.0 }
     assert s.team.started() == 0
 }
 

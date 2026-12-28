@@ -74,7 +74,7 @@ pub fn css() -> str {
 .row strong { font-weight: 600; color: var(--bright); }
 .row-arg { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-end { white-space: nowrap; color: var(--ok); }
-.row-open { background: color-mix(in srgb, var(--accent) 13%, var(--bg)); }
+.row-open { background: color-mix(in srgb, var(--accent) 9%, var(--bg)); }
 .row-open .row-end { color: var(--accent); }
 .row-cut { background: color-mix(in srgb, var(--warn) 11%, var(--bg)); }
 .row-cut .row-arg, .row-cut strong { color: var(--muted); }

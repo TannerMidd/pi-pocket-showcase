@@ -56,7 +56,7 @@ pub fn css() -> str {
 .crew-msg.who-jonas, .crew-wait.who-jonas, .crew-note.who-jonas { --tone: var(--plum); }
 .crew-msg.is-mine { margin-left: auto; }
 .crew-from { display: flex; gap: 9px; align-items: baseline; font-size: .86em; }
-.crew-from strong { font-weight: 640; color: var(--tone); }
+.crew-from strong { font-weight: 640; color: color-mix(in srgb, var(--tone), var(--bright) 22%); }
 .crew-from span { font-family: var(--mono); font-size: .92em; color: var(--muted); }
 
 .crew-dock { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 0 10px 10px; }
