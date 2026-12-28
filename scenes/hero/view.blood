@@ -53,7 +53,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
 
 priv fn bar(s: State, mut v: web.View<Msg>) {
     kit.chat_bar(mut v, kit.ChatHead {
-        name: "Free shipping", folder: "shop", branch: "main", here: if s.session.up { "2 here" } else { "offline" },
+        name: "Free shipping", folder: "shop", branch: "main", here: if s.session.up { "1 here" } else { "offline" },
     })
 }
 

@@ -63,7 +63,7 @@ pub fn SavedRun.decode(raw: str) -> Option<SavedRun> {
 }
 
 /// Whether the run got to its end.
-pub fn SavedRun.finished(r: SavedRun) -> bool {
-    for w in r.rows { if w.state == .Open { return false } }
-    r.todo.is_empty()
-}
+pub fn SavedRun.finished(r: SavedRun) -> bool { r.todo.is_empty() && r.rows[r.rows.len() - 1].state == .Saved }
+
+/// Whether the run gave up: its last request was cut off, and no retry was left.
+pub fn SavedRun.stopped(r: SavedRun) -> bool { r.rows[r.rows.len() - 1].state == .Cut }

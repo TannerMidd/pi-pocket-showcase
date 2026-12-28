@@ -65,17 +65,20 @@ pub fn Typer.step(mut t: Typer, ms: f32) -> bool {
 pub struct Past {
     pub kills: u32
     pub finished: bool
+    /// It ran out of retries.
+    pub stopped: bool
 }
 
 /// `.None` when nothing is saved, and when the visitor has not killed the server.
 pub fn past(raw: str) -> Option<Past> {
     let .Some(r) = kit.SavedRun.decode(raw) else { return .None }
     if r.kills == 0 { return .None }
-    .Some(Past { kills: r.kills, finished: r.finished() })
+    .Some(Past { kills: r.kills, finished: r.finished(), stopped: r.stopped() })
 }
 
 pub fn Past.words(p: Past) -> str {
     let n = p.kills
     let times = if n == 1 { "once" } else if n == 2 { "twice" } else { "$n times" }
+    if p.stopped { return "You killed the server $times, until the run had no retries left. Its saved steps are still there." }
     if p.finished { "You killed the server $times. The run finished anyway." } else { "You killed the server $times. The run is still going." }
 }

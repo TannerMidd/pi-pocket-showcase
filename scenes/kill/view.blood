@@ -33,6 +33,7 @@ priv fn phase_class(s: State) -> str {
         .Down => "is-down",
         .Booting => "is-boot",
         .Done => "is-done",
+        .Stopped => "is-done is-stopped",
     }
 }
 
@@ -83,7 +84,7 @@ priv fn trigger(s: State, mut v: web.View<Msg>) {
                 v.role("status")
                 kit.prose(mut v, verdict(s))
             }
-            if s.run.phase == .Done {
+            if s.run.phase == .Done || s.run.phase == .Stopped {
                 kit.button(mut v, .Quiet, .Again) { v =>
                     kit.icon(mut v, .Replay)
                     v.text("Run it again")
@@ -99,13 +100,14 @@ pub fn hint(s: State) -> str {
         .Down => return "Everything in memory is gone.",
         .Booting => return "A new process reads the file.",
         .Done => return "Press now, and nothing is cut off.",
+        .Stopped => return "The run stopped.",
         .Running => {}
     }
     let .Some(step) = s.run.open() else { return "" }
     match step.replay() {
-        .Resend => "Press now, and the request is sent again.",
+        .Resend => if s.run.last_try() { "Last retry. Press now, and the run stops." } else { "Press now, and the request is sent again." },
         .Safe => "Press now, and the call runs again. It is safe to replay.",
-        .Unsafe => "Press now, and the call is cut off. It will not run twice.",
+        .Unsafe => "Press now, and the call is cut off. Pi Pocket won’t replay it.",
     }
 }
 
@@ -114,21 +116,25 @@ pub fn verdict(s: State) -> str {
     let k = s.run.kills
     if s.run.phase == .Down { return "" }
     if s.run.phase == .Done {
-        return if k == 0 { "The run is done. Run it again, and press the button this time." } else { "Every step is in the ledger, and no unsafe call ran twice." }
+        return if k == 0 { "The run is done. Run it again, and press the button this time." } else { "Every step is in the ledger, and Pi Pocket replayed no unsafe call." }
     }
     let lead = if s.run.reloaded { "You reloaded the page. The run came back from your browser’s storage. " } else { "" }
     let said = match s.run.verdict {
         .None => "",
-        .Resent(_) => "The model had not answered yet, so Pi Pocket sent the same request again.",
+        .Resent(_) => {
+            let n = s.run.starts().saturating_sub(1)
+            if n == 0 { "The answer was incomplete, so Pi Pocket sent the request again." } else { "The answer was incomplete, so Pi Pocket sent the request again. Retry $n of $RETRIES." }
+        }
         .Replayed(step) => {
             let t = step.tool()
             "`$t` is safe to replay, so the same call ran again. It sets one reminder, never two."
         }
         .Told(step) => {
             let t = step.tool()
-            "`$t` is not safe to replay, so that call stays cut off. Pi was told, and decides what to do."
+            "`$t` may have done part of its work, so Pi Pocket doesn’t replay it. Pi was told, and decides what to do."
         }
         .NothingOpen => "Nothing was running, so nothing was lost.",
+        .GaveUp(_) => "You cut off the same request 4 times, and Pi Pocket retries it $RETRIES times by default. Every saved step is still here.",
     }
     "$lead$said"
 }
@@ -167,6 +173,11 @@ priv fn memory(s: State, mut v: web.View<Msg>) {
                     v.class("tube-done")
                     let k = s.run.kills
                     v.text(if k == 0 { "Finished. Nobody touched the server." } else if k == 1 { "Killed once. Finished anyway." } else { "Killed $k times. Finished anyway." })
+                },
+                .Stopped => v.p { v =>
+                    v.key("stopped")
+                    v.class("tube-done")
+                    v.text("You win. No retries left.")
                 },
                 .Running => now(s, mut v),
             }
@@ -248,7 +259,7 @@ priv fn disk(s: State, mut v: web.View<Msg>) {
         }
         v.p { v =>
             v.class("demo-note")
-            v.text("Schedules are an extension. A new install starts with extensions off, so turn them on first.")
+            v.text("Pi’s schedule tool comes with Scheduled messages, an extension that is off by default.")
         }
     }
 }
@@ -270,7 +281,7 @@ priv fn row(r: Row, i: u64, mut v: web.View<Msg>) {
             let k = r.starts
             v.text(match r.state {
                 .Open => if k > 1 { "start $k" } else { "started" },
-                .Cut => "cut off",
+                .Cut => if r.step.replay() == .Resend { "no retries left" } else { "cut off" },
                 .Saved => if k > 1 { "${r.step.result()}, start $k" } else { r.step.result() },
             })
         }

@@ -63,6 +63,8 @@ test "the visitor's run comes back in one sentence, or not at all" {
     assert a.words() == "You killed the server 3 times. The run finished anyway."
     let .Some(b) = past("1|1|rs1,eo2,|t") else { assert false; return }
     assert b.words() == "You killed the server once. The run is still going."
+    let .Some(c) = past("1|4|as4,bc4,|cd") else { assert false; return }
+    assert c.stopped && !c.finished
 }
 
 test "the server's HTML has both commands and all links" {
