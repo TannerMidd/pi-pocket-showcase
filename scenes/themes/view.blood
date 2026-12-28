@@ -171,7 +171,7 @@ priv fn talk(s: State, layout: kit.Theme, mut v: web.View<Msg>) {
     let clock = s.work.clock()
     v.div { v =>
         v.class("th-talk")
-        kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", branch: "main", added: 1, removed: 1, mate: "MI" })
+        kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", added: 1, removed: 1, mate: "MI" })
         v.div { v =>
             v.class("th-turns")
             if layout == .Lantern {

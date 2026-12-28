@@ -10,5 +10,5 @@ Package {
         }
     ]
     caps: []
-    test_caps: []
+    test_caps: [.Fs]
 }

@@ -47,7 +47,7 @@ priv const ME: str = "YO"
 
 priv fn pocket(s: State, mut v: web.View<Msg>) {
     kit.phone(mut v, "The session on your phone", "is-fit gate-dev") { v =>
-        kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", branch: "main", mate: if s.job.guest { "MI" } else { "" } })
+        kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", state: if s.job.asking() is .Some(_) { .Asking } else if s.job.done() { .Quiet } else { .Working }, mate: if s.job.guest { "MI" } else { "" } })
         kit.chat(mut v) { v =>
             kit.message(mut v, kit.Message { who: "You", initials: ME, text: "An order of exactly $$50 ships free. Repair the old orders and the help page, then go live." })
             let all = s.job.beats

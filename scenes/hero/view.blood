@@ -54,9 +54,11 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
 /// The name of the visitor in the demo.
 priv const ME: str = "YO"
 
+priv fn working(s: State) -> kit.Session { if s.session.busy() { .Working } else { .Quiet } }
+
 priv fn bar(s: State, mut v: web.View<Msg>) {
     let n: u32 = if s.session.edited() { 1 } else { 0 }
-    kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", branch: "main", added: n, removed: n })
+    kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", state: working(s), added: n, removed: n })
 }
 
 priv fn desk(s: State, mut v: web.View<Msg>) {
@@ -65,12 +67,12 @@ priv fn desk(s: State, mut v: web.View<Msg>) {
             v.class("win")
             kit.rail(mut v, ME)
             kit.session_list(mut v, [
-                kit.SessionRow { name: "Free shipping", folder: "shop", when: "now", here: true, live: s.session.busy() },
-                kit.SessionRow { name: "Order confirmation email", folder: "shop", when: "4m" },
-                kit.SessionRow { name: "Optimize product photos", folder: "shop", when: "12m" },
-                kit.SessionRow { name: "Keyboard checkout", folder: "shop", when: "1h" },
-                kit.SessionRow { name: "Paginate order history", folder: "orders-api", when: "2h" },
-                kit.SessionRow { name: "Retry failed webhooks", folder: "orders-api", when: "3h" },
+                kit.SessionRow { name: "Free shipping", when: "now", here: true, state: working(s) },
+                kit.SessionRow { name: "Order confirmation email", when: "4m" },
+                kit.SessionRow { name: "Optimize product photos", when: "12m" },
+                kit.SessionRow { name: "Keyboard checkout", when: "1h" },
+                kit.SessionRow { name: "Paginate order history", when: "2h" },
+                kit.SessionRow { name: "Retry failed webhooks", when: "3h" },
             ])
             v.div { v =>
                 v.class("win-main")

@@ -106,7 +106,7 @@ priv fn session(s: State, mut v: web.View<Msg>) {
     kit.desktop(mut v, "The shared session", if s.side { "crew-win is-side" } else { "crew-win" }) { v =>
         v.div { v =>
             v.class("crew-bar")
-            kit.chat_bar(mut v, kit.ChatHead { name: "Discount codes", folder: "shop", branch: "main" })
+            kit.chat_bar(mut v, kit.ChatHead { name: "Discount codes", folder: "shop" })
             v.div { v =>
                 v.class("crew-tabs")
                 tab(s, "Pi", false, mut v)

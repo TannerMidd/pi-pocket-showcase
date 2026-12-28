@@ -1,5 +1,5 @@
 /// Design tokens and themes. One `Palette` feeds the CSS variables and the line's shader, so they never drift.
-/// The values are the computed colors of the real app (Pi Pocket 41dadb92), read from a running copy: see
+/// The values are the computed colors of the real app (Pi Pocket 0.37.3), read from a running copy: see
 /// `reference/REFERENCE.md`. Pocket is the app's default, "Pocket neutral".
 namespace kit
 
@@ -18,7 +18,7 @@ pub const THEME_COUNT: u64 = 5
 @derive(Eq, Show)
 pub struct Palette {
     pub light: bool = false
-    /// The page behind the devices (`panel`, and `desk` in Lantern).
+    /// The page behind the devices: a step darker than the app.
     pub desk: u32
     /// The conversation (`bg`).
     pub bg: u32
@@ -32,13 +32,6 @@ pub struct Palette {
     pub edge: u32
     /// Code, output and tool rows (`code-bg`).
     pub well: u32
-    /// The bar over a conversation.
-    pub bar: u32
-    /// The message box, at rest and with the focus.
-    pub box: u32
-    pub box_on: u32
-    /// A person's message.
-    pub mine: u32
     /// Words (`body`), and words that matter (`text`).
     pub text: u32
     pub bright: u32
@@ -106,7 +99,6 @@ pub fn Theme.palette(t: Theme) -> Palette {
     match t {
         .Pocket => Palette {
             desk: 0x0a0c0f, bg: 0x14161b, card: 0x1d1f24, head: 0x25272d, raised: 0x303238, edge: 0x2a2c32, well: 0x090b0e,
-            bar: 0x1a1c21, box: 0x23252a, box_on: 0x2a2d32, mine: 0x43302f,
             text: 0xdce1ea, bright: 0xf6f8fc, muted: 0x9599a1,
             accent: 0xff795a, ink: 0x14161b, fill: 0xff7455, fill_ink: 0x14161b,
             link: 0x80ade9, warn: 0xf1be63, err: 0xfb659d, ok: 0x7ed39e,
@@ -114,7 +106,6 @@ pub fn Theme.palette(t: Theme) -> Palette {
         },
         .Lantern => Palette {
             desk: 0x171412, bg: 0x211e1b, card: 0x292522, head: 0x302c29, raised: 0x38342f, edge: 0x393631, well: 0x1b1816,
-            bar: 0x211e1b, box: 0x292522, box_on: 0x292522, mine: 0x3a3126,
             text: 0xddd3c4, bright: 0xebe3d6, muted: 0xafa79b,
             accent: 0xd0a463, ink: 0x211e1b, fill: 0xd0a463, fill_ink: 0x211e1b,
             link: 0xddd3c4, warn: 0xd8b46a, err: 0xd98a7c, ok: 0xa3b58c,
@@ -122,7 +113,6 @@ pub fn Theme.palette(t: Theme) -> Palette {
         },
         .Gruvbox => Palette {
             desk: 0x171717, bg: 0x282828, card: 0x302f2e, head: 0x383633, raised: 0x403d38, edge: 0x3b3934, well: 0x1a1a1a,
-            bar: 0x2d2d2c, box: 0x353431, box_on: 0x3c3a36, mine: 0x3f4643,
             text: 0xd4be98, bright: 0xd4be98, muted: 0xa7977b,
             accent: 0x85bfb2, ink: 0x0b1916, fill: 0x85b7ab, fill_ink: 0x0b1916,
             link: 0x85bfb2, warn: 0xf5bc61, err: 0xff7a72, ok: 0xb9c771,
@@ -130,7 +120,6 @@ pub fn Theme.palette(t: Theme) -> Palette {
         },
         .Hackerman => Palette {
             desk: 0x04050b, bg: 0x0b0c16, card: 0x141620, head: 0x1c1f2a, raised: 0x262a35, edge: 0x222630, well: 0x05060c,
-            bar: 0x11121d, box: 0x1a1d27, box_on: 0x222530, mine: 0x1e332e,
             text: 0xddf7ff, bright: 0xddf7ff, muted: 0xa4b7c0,
             accent: 0x35d266, ink: 0x101911, fill: 0x4bc76c, fill_ink: 0x101911,
             link: 0x35d266, warn: 0x00e9c3, err: 0x00d43b, ok: 0x33e083,
@@ -139,7 +128,6 @@ pub fn Theme.palette(t: Theme) -> Palette {
         .Latte => Palette {
             light: true,
             desk: 0xe1e3e7, bg: 0xeff1f5, card: 0xe9ebf0, head: 0xe3e5eb, raised: 0xdcdee5, edge: 0xcbcdd6, well: 0xe7e9ed,
-            bar: 0xdfe3ea, box: 0xdce0e8, box_on: 0xeff1f5, mine: 0xbdd1f7,
             text: 0x4c4f69, bright: 0x4c4f69, muted: 0x5e6179,
             accent: 0x003dfc, ink: 0xffffff, fill: 0x57a2ff, fill_ink: 0x11161f,
             link: 0x003dfc, warn: 0x974300, err: 0xc70022, ok: 0x007100,
@@ -148,10 +136,77 @@ pub fn Theme.palette(t: Theme) -> Palette {
     }
 }
 
+/// The parts that a user knows by heart: a person's message, a waiting message, and the message box. The app mixes them
+/// from its tokens; these are the pixels that come out, one by one from a capture. `reference/REFERENCE.md` has the same
+/// table, and a test holds the two together.
+@derive(Eq, Show)
+pub struct Surface {
+    /// A person's message, and its border.
+    pub mine: u32
+    pub mine_edge: u32
+    /// A message that waits over the box.
+    pub queue: u32
+    pub queue_edge: u32
+    /// The message box at rest: the field, the border, the row of controls, the line over it (also the Plan chip), and the
+    /// send button with nothing to send.
+    pub box: u32
+    pub box_edge: u32
+    pub row: u32
+    pub row_line: u32
+    pub send: u32
+    /// The same with the focus.
+    pub box_on: u32
+    pub box_edge_on: u32
+    pub row_on: u32
+    pub row_line_on: u32
+    pub send_on: u32
+    /// The model, and the way to send.
+    pub chip: u32
+    /// The chosen place in the navigation.
+    pub here: u32
+    /// The stop button.
+    pub stop: u32
+}
+
+pub fn Theme.surface(t: Theme) -> Surface {
+    match t {
+        .Pocket => Surface {
+            mine: 0x212329, mine_edge: 0x34363c, queue: 0x1d1f24, queue_edge: 0x2a2c32,
+            box: 0x23252a, box_edge: 0x33353b, row: 0x1f2125, row_line: 0x2a2c30, send: 0x2d3034,
+            box_on: 0x2a2d32, box_edge_on: 0xa65848, row_on: 0x24272c, row_line_on: 0x2e3137, send_on: 0x32353a,
+            chip: 0x2c2e34, here: 0x432c2a, stop: 0x3b2934,
+        },
+        .Lantern => Surface {
+            mine: 0x211e1b, mine_edge: 0x211e1b, queue: 0x292522, queue_edge: 0x3b3732,
+            box: 0x292522, box_edge: 0x393631, row: 0x292522, row_line: 0x292522, send: 0x302c29,
+            box_on: 0x292522, box_edge_on: 0x48443e, row_on: 0x292522, row_line_on: 0x292522, send_on: 0x302c29,
+            chip: 0x292522, here: 0x393125, stop: 0x42322f,
+        },
+        .Gruvbox => Surface {
+            mine: 0x3f4643, mine_edge: 0x3f4643, queue: 0x302f2e, queue_edge: 0x3b3835,
+            box: 0x353431, box_edge: 0x4e4a41, row: 0x32312f, row_line: 0x3b3935, send: 0x3f3c37,
+            box_on: 0x3c3935, box_edge_on: 0x65847b, row_on: 0x373532, row_line_on: 0x3f3c38, send_on: 0x433f3a,
+            chip: 0x3d3a36, here: 0x2d3735, stop: 0x4e3a38,
+        },
+        .Hackerman => Surface {
+            mine: 0x1e332e, mine_edge: 0x1e332e, queue: 0x141620, queue_edge: 0x22252f,
+            box: 0x1a1d27, box_edge: 0x394049, row: 0x161922, row_line: 0x21262f, send: 0x252a33,
+            box_on: 0x21252f, box_edge_on: 0x2c864d, row_on: 0x1c1f28, row_line_on: 0x272c34, send_on: 0x2a2f38,
+            chip: 0x222730, here: 0x11291f, stop: 0x133226,
+        },
+        .Latte => Surface {
+            mine: 0xbdd1f7, mine_edge: 0xbdd1f7, queue: 0xe9ebf0, queue_edge: 0xdde0e6,
+            box: 0xdce0e8, box_edge: 0xcdd1db, row: 0xe4e7ee, row_line: 0xd8dce4, send: 0xd8dae3,
+            box_on: 0xdce0e8, box_edge_on: 0x587ff4, row_on: 0xe4e7ee, row_line_on: 0xd8dce4, send_on: 0xd8dae3,
+            chip: 0xdee0e7, here: 0xadc5f0, stop: 0xe0c9d3,
+        },
+    }
+}
+
 /// How a theme draws the parts of a conversation. Lantern has no cards for a person's words, no mark for Pi, and quiet
 /// controls; the other themes share one look. They are variables, so that a device can have another theme than the page.
-priv const LOOK: str = "--plain:0;--pi:block;--prompt:var(--mine);--prompt-w:fit-content;--act:var(--well);--act-head:var(--head);--act-line:transparent;--mark:transparent;--mark-ok:var(--ok);--tool:var(--muted);--arg:var(--text);--tile:color-mix(in srgb,var(--raised) 30%,var(--bar));--chip:var(--raised);--row:color-mix(in srgb,var(--desk) 24%,var(--box));--ask:var(--warn);--code-ink:color-mix(in oklab,var(--accent) 55%,var(--bright));"
-priv const LANTERN_LOOK: str = "--plain:1;--pi:none;--prompt:transparent;--prompt-w:100%;--act:var(--card);--act-head:transparent;--act-line:var(--hair);--mark:var(--raised);--mark-ok:var(--muted);--tool:var(--text);--arg:var(--muted);--tile:transparent;--chip:transparent;--row:transparent;--ask:var(--bright);--code-ink:var(--bright);"
+priv const LOOK: str = "--plain:0;--pi:block;--prompt-w:fit-content;--act:var(--well);--act-head:var(--head);--act-line:transparent;--mark:transparent;--mark-ok:var(--ok);--tool:var(--muted);--arg:var(--text);--glow:color-mix(in srgb,var(--accent) 16%,transparent);--ask:var(--warn);--code-ink:color-mix(in oklab,var(--accent) 55%,var(--bright));"
+priv const LANTERN_LOOK: str = "--plain:1;--pi:none;--prompt-w:100%;--act:var(--card);--act-head:transparent;--act-line:var(--hair);--mark:var(--raised);--mark-ok:var(--muted);--tool:var(--text);--arg:var(--muted);--glow:transparent;--ask:var(--bright);--code-ink:var(--bright);"
 
 /// Color channels from 0 to 1, for shader uniforms.
 pub fn rgb(c: u32) -> (f32, f32, f32) {
@@ -227,10 +282,6 @@ pub fn Theme.vars(t: Theme) -> str {
     push_var(mut out, "raised", p.raised)
     push_var(mut out, "edge", p.edge)
     push_var(mut out, "well", p.well)
-    push_var(mut out, "bar", p.bar)
-    push_var(mut out, "box", p.box)
-    push_var(mut out, "box-on", p.box_on)
-    push_var(mut out, "mine", p.mine)
     push_var(mut out, "text", p.text)
     push_var(mut out, "bright", p.bright)
     push_var(mut out, "muted", p.muted)
@@ -246,7 +297,28 @@ pub fn Theme.vars(t: Theme) -> str {
     push_var(mut out, "fun", p.fun)
     push_var(mut out, "num", p.num)
     push_var(mut out, "mate", p.mate)
+    let f = t.surface()
+    push_var(mut out, "bubble", f.mine)
+    push_var(mut out, "bubble-edge", f.mine_edge)
+    // For words of the visitor outside a conversation. Lantern has no fill for them there, so it gets a card here.
+    push_var(mut out, "mine", if t == .Lantern { p.card } else { f.mine })
+    push_var(mut out, "queue", f.queue)
+    push_var(mut out, "queue-edge", f.queue_edge)
+    push_var(mut out, "box", f.box)
+    push_var(mut out, "box-edge", f.box_edge)
+    push_var(mut out, "row", f.row)
+    push_var(mut out, "row-line", f.row_line)
+    push_var(mut out, "send", f.send)
+    push_var(mut out, "box-on", f.box_on)
+    push_var(mut out, "box-edge-on", f.box_edge_on)
+    push_var(mut out, "row-on", f.row_on)
+    push_var(mut out, "row-line-on", f.row_line_on)
+    push_var(mut out, "send-on", f.send_on)
+    push_var(mut out, "chip", f.chip)
+    push_var(mut out, "here", f.here)
+    push_var(mut out, "stop", f.stop)
     // Tints that a flat hex cannot give on more than one plane.
+    push_var(mut out, "faint", mix(p.muted, p.bg, 0.12))
     push_var(mut out, "soft", p.soft())
     push_var(mut out, "add", mix(p.well, p.ok, 0.14))
     push_var(mut out, "del", mix(p.well, p.err, 0.14))

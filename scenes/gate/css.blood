@@ -27,7 +27,7 @@ pub fn css() -> str {
 /* The question and what happens now. They stand under the turns, where the app has them, but never scroll away. */
 .gate-slot { position: relative; flex: none; padding: 2u 16u 14u; outline: 0; }
 .gate-now { margin-top: 14u; }
-.gate-under { position: relative; border-radius: 4u; background: var(--well); animation: gate-in .5s var(--out) both; }
+.gate-under { position: relative; border-radius: var(--r-card); background: var(--well); animation: gate-in .5s var(--out) both; }
 @keyframes gate-in { from { transform: translateY(40%); opacity: 0; } }
 .gate-hint-yes, .gate-hint-no { position: absolute; inset-block: 0; display: grid; align-content: center; width: 5.6em; font-weight: 640; line-height: 1.2; color: var(--muted); transition: color .12s, transform .12s; }
 .gate-hint-yes { left: 16u; transform-origin: left; }

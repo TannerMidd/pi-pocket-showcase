@@ -50,12 +50,13 @@ test "every theme keeps readable contrast on every plane" {
             let words: Vec<u32> = [p.muted, p.accent, p.link, p.warn, p.err, p.ok, p.plum, p.fun, p.num, p.mate]
             for w in words { assert contrast(w, plane) >= 4.5 }
         }
-        let raised: Vec<u32> = [p.head, p.box, p.box_on, p.bar, p.raised]
+        let f = t.surface()
+        let raised: Vec<u32> = [p.head, f.box, f.box_on, f.row, f.row_on, f.chip, f.queue, p.raised]
         for plane in raised {
             assert contrast(p.soft(), plane) >= 4.5
             assert contrast(p.bright, plane) >= 4.5
         }
-        assert contrast(p.bright, p.mine) >= 4.5
+        assert contrast(p.bright, f.mine) >= 4.5
         assert contrast(p.ink, p.accent) >= 4.5
         assert contrast(p.fill_ink, p.fill) >= 4.5
     }

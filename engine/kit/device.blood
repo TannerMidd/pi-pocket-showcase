@@ -32,11 +32,28 @@ priv fn frame<M: std.Storable>(mut v: web.View<M>, class_name: str, label: str, 
     }
 }
 
+/// What Pi does in a session, for its mark.
+@derive(Copy, Eq, Show)
+pub enum Session {
+    /// It waits for words. The app shows no mark.
+    Quiet
+    Working
+    /// It waits for an approval.
+    Asking
+}
+
+priv fn state_mark<M: std.Storable>(mut v: web.View<M>, s: Session) {
+    v.span { v =>
+        v.class(match s { .Quiet => "state", .Working => "state is-live", .Asking => "state is-waiting" })
+        v.aria_hidden()
+    }
+}
+
 /// What the bar over a conversation says.
 pub struct ChatHead {
     pub name: str
     pub folder: str
-    pub branch: str
+    pub state: Session = .Quiet
     /// Uncommitted lines in the folder, for the changes button. Without any, there is no button.
     pub added: u32 = 0
     pub removed: u32 = 0
@@ -45,50 +62,32 @@ pub struct ChatHead {
     pub more: u32 = 0
 }
 
-/// The bar over a conversation: back, title, folder and branch, the changes, who is here, and the menu.
+/// The bar over a conversation: back (on a phone), the state, the title and the folder, find, the changes, the files, who
+/// is here, and the menu.
 pub fn chat_bar<M: std.Storable>(mut v: web.View<M>, h: ChatHead) {
     v.div { v =>
         v.class("chat-bar")
-        v.span { v =>
-            v.class("bar-tile bar-back")
-            v.aria_hidden()
-            icon(mut v, .Back)
-        }
+        tile(mut v, "bar-tile bar-back", .Back)
         v.div { v =>
             v.class("chat-id")
+            state_mark(mut v, h.state)
             v.strong { v => v.text(h.name) }
-            v.span { v =>
-                v.class("chat-where")
-                icon(mut v, .Folder)
-                v.span { v => v.text(h.folder) }
-                if !h.branch.is_empty() {
-                    v.code { v =>
-                        icon(mut v, .Branch)
-                        v.text(h.branch)
-                    }
-                }
-            }
+            v.span { v => v.class("chat-where"); v.text(h.folder) }
         }
         v.div { v =>
             v.class("bar-tools")
             v.aria_hidden()
+            tile(mut v, "bar-tile bar-find", .Search)
             if h.added + h.removed > 0 {
                 let a = h.added
                 let r = h.removed
                 v.span { v =>
                     v.class("bar-changes")
-                    v.el("i") { _v => {} }
-                    if a > 0 { v.el("b") { v => v.class("is-add"); v.text("+$a") } }
-                    if r > 0 { v.el("b") { v => v.class("is-del"); v.text("-$r") } }
-                    v.span { v => v.text("1 file") }
+                    if a > 0 { v.span { v => v.class("is-add"); v.text("+$a") } }
+                    if r > 0 { v.span { v => v.class("is-del"); v.text("-$r") } }
                 }
             }
-            for i in 0..3 {
-                v.span { v =>
-                    v.class("bar-tile bar-wide")
-                    icon(mut v, if i == 0 { .Tiles } else if i == 1 { .Folder } else { .Panels })
-                }
-            }
+            tile(mut v, "bar-tile bar-files", .Folder)
             if !h.mate.is_empty() {
                 let n = h.more
                 v.span { v =>
@@ -100,12 +99,16 @@ pub fn chat_bar<M: std.Storable>(mut v: web.View<M>, h: ChatHead) {
                     if n > 0 { v.span { v => v.class("bar-more"); v.text("+$n") } }
                 }
             }
-            v.span { v =>
-                v.class("bar-tile bar-menu")
-                icon(mut v, .More)
-                v.span { v => v.text("Menu") }
-            }
+            tile(mut v, "bar-tile bar-menu", .More)
         }
+    }
+}
+
+priv fn tile<M: std.Storable>(mut v: web.View<M>, class_name: str, i: Icon) {
+    v.span { v =>
+        v.class(class_name)
+        v.aria_hidden()
+        icon(mut v, i)
     }
 }
 
@@ -146,9 +149,12 @@ pub fn status_line<M: std.Storable>(mut v: web.View<M>, s: Status) {
                 v.text("Reconnecting…")
             }
         }
-        v.span { v =>
-            v.el("b") { v => v.text("$here") }
-            v.text(" here")
+        // The app counts people from 2.
+        if here > 1 {
+            v.span { v =>
+                v.el("b") { v => v.text("$here") }
+                v.text(" here")
+            }
         }
         v.span { v =>
             v.class("status-context")
@@ -228,14 +234,12 @@ priv fn account<M: std.Storable>(mut v: web.View<M>, me: str) {
 /// A row in the list of sessions.
 pub struct SessionRow {
     pub name: str
-    pub folder: str
     pub when: str = "3m"
     /// The initials of who works there.
     pub who: str = ""
     /// The open session.
     pub here: bool = false
-    /// Pi works in it.
-    pub live: bool = false
+    pub state: Session = .Quiet
 }
 
 /// The list of sessions beside a conversation, on a wide screen.
@@ -258,6 +262,7 @@ pub fn session_list<M: std.Storable>(mut v: web.View<M>, rows: Vec<SessionRow>) 
             v.class("list-search")
             icon(mut v, .Search)
             v.text("Search titles or folders")
+            v.el("kbd") { v => v.text("⌘K") }
         }
         v.div { v =>
             v.class("list-tabs")
@@ -270,7 +275,6 @@ pub fn session_list<M: std.Storable>(mut v: web.View<M>, rows: Vec<SessionRow>) 
             v.class("list-day")
             icon(mut v, .Chevron)
             v.text("Today")
-            v.span { v => v.text("$n") }
         }
         for r in rows { session_row(mut v, r) }
     }
@@ -279,24 +283,18 @@ pub fn session_list<M: std.Storable>(mut v: web.View<M>, rows: Vec<SessionRow>) 
 priv fn session_row<M: std.Storable>(mut v: web.View<M>, r: SessionRow) {
     v.div { v =>
         v.class(if r.here { "list-row is-here" } else { "list-row" })
-        if r.live {
-            v.span { v =>
-                v.class("list-live")
-                for _ in 0..4 { v.el("i") { _v => {} } }
-            }
+        state_mark(mut v, r.state)
+        v.strong { v => v.text(r.name) }
+        if r.state == .Asking {
+            v.span { v => v.class("list-asks"); v.text("Approval") }
         } else {
-            icon(mut v, .Sessions)
-        }
-        v.div { v =>
-            v.strong { v => v.text(r.name) }
-            v.span { v => v.text(r.folder) }
-        }
-        if !r.who.is_empty() {
-            v.span { v =>
-                v.class("avatar")
-                v.text(r.who)
+            if !r.who.is_empty() {
+                v.span { v =>
+                    v.class("avatar")
+                    v.text(r.who)
+                }
             }
+            if r.state == .Quiet { v.span { v => v.class("list-when"); v.text(r.when) } }
         }
-        if !r.live { v.span { v => v.class("list-when"); v.text(r.when) } }
     }
 }

@@ -1,0 +1,81 @@
+/// The corners of the whole site: every radius comes from the scale of Pi Pocket.
+namespace site
+
+priv const SCALE: [str; 10] = [
+    "--r-mark", "--r-tag", "--r-seg", "--r-row", "--r-control", "--r-card", "--r-window", "--r-sheet", "--r-float", "--r-pill",
+]
+
+priv struct Except {
+    selector: str
+    value: str
+}
+
+/// What may leave the scale, and why.
+priv fn exceptions() -> Vec<Except> {
+    [
+        // Any circle: avatars, dots, spinners, the kill button, nodes on the line.
+        Except { selector: "*", value: "50%" },
+        // A straight edge.
+        Except { selector: "*", value: "0" },
+        // The phone is hardware: its body, its screen, and the light around it.
+        Except { selector: ".phone", value: "calc(45*var(--u))" },
+        Except { selector: ".phone .screen", value: "calc(38*var(--u))" },
+        Except { selector: ".gate-dev::before", value: "calc(49*var(--u))" },
+    ]
+}
+
+/// The only true pills. In Pi Pocket they are pills too.
+priv fn pills() -> Vec<str> { [] }
+
+priv fn in_scale(selector: str, part: str) -> bool {
+    for name in SCALE {
+        if part == "var($name)" { return name != "--r-pill" || pills().contains(selector) }
+    }
+    false
+}
+
+/// Every radius in `css` that breaks the rule, as `selector: value`.
+priv fn wrong_corners(css: str) -> Vec<str> {
+    let bad: Vec<str> = []
+    for rule in css.split("}") {
+        // Inside `@media { .a { .. } }` the last `{` belongs to the rule.
+        let cut = rule.split("{")
+        if cut.len() < 2 { continue }
+        let body = cut[cut.len() - 1].clone()
+        let head = cut[cut.len() - 2].split("*/")
+        let selector = head[head.len() - 1].trim()
+        for d in body.split(";") {
+            let kv = d.split(":")
+            if kv.len() < 2 { continue }
+            let name = kv[0].trim()
+            let value = kv[1].trim()
+            if name.contains("clip-path") && value.contains(" round ") { bad.push("$selector: $value") }
+            if !name.ends_with("radius") || name.starts_with("--") { continue }
+            let ok = false
+            for e in exceptions() { if (e.selector == "*" || e.selector == selector) && e.value == value { ok = true } }
+            if !ok {
+                ok = true
+                for part in value.split(" ") { if !in_scale(selector, part) && part != "0" { ok = false } }
+            }
+            if !ok { bad.push("$selector: $value") }
+        }
+    }
+    bad
+}
+
+test "every corner of the site comes from the scale" {
+    let bad = wrong_corners(css("a", "b"))
+    for b in bad { assert b == "" }
+    assert bad.is_empty()
+}
+
+test "the check finds a wrong corner" {
+    assert wrong_corners(".a { color: red; border-radius: 8px; }").len() == 1
+    assert wrong_corners(".a { border-radius: var(--r-1) }").len() == 1
+    assert wrong_corners("@media (min-width: 9px) { .a { border-top-left-radius: 12px; } }").len() == 1
+    assert wrong_corners(".a { border-radius: var(--r-card) 9px 0 0; }").len() == 1
+    assert wrong_corners(".a { border-radius: calc(50 * var(--u)); }").len() == 1
+    assert wrong_corners(".a { border-radius: var(--r-pill); }").len() == 1
+    assert wrong_corners(".a { clip-path: inset(0 round 9px); }").len() == 1
+    assert wrong_corners(".a { border-radius: var(--r-card) var(--r-card) 0 0; } .b { border-radius: 50%; } /* x */ .phone { border-radius: calc(45*var(--u)); }").is_empty()
+}
