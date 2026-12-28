@@ -8,6 +8,9 @@ priv const ROOT_CSS: str = r#"
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --gutter: clamp(16px, 4.4vw, 72px);
   --wide: 1320px;
+  /* The corners of Pi Pocket. Use only these. `.dev` has the same names at its own scale. */
+  --r-mark: 1.5px; --r-tag: 2px; --r-seg: 2px; --r-row: 2px; --r-control: 3px; --r-card: 4px; --r-window: 5px; --r-sheet: 6px; --r-float: 6px; --r-pill: 999px;
+  /* Old names. They go away when no scene uses them. */
   --r-1: 4px; --r-2: 8px; --r-3: 14px;
   --out: cubic-bezier(.16, 1, .3, 1);
   --snap: cubic-bezier(.23, 1, .32, 1);
@@ -72,6 +75,7 @@ code, pre, kbd { font-family: var(--mono); font-size: .9em; font-variant-ligatur
 
 /// Sizes inside a device use `--u`, so one device can be drawn at any size: set `--u` on `.dev`.
 priv const DEVICE_CSS: str = r#"
+.dev { --r-mark: calc(1.5 * var(--u)); --r-tag: calc(2 * var(--u)); --r-seg: calc(2 * var(--u)); --r-row: calc(2 * var(--u)); --r-control: calc(3 * var(--u)); --r-card: calc(4 * var(--u)); --r-window: calc(5 * var(--u)); --r-sheet: calc(6 * var(--u)); --r-float: calc(6 * var(--u)); }
 .dev { --u: 1px; position: relative; font-size: calc(15 * var(--u)); line-height: 1.5; color: var(--text); }
 .screen { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--bg); }
 .phone { width: calc(330 * var(--u)); height: calc(660 * var(--u)); padding: calc(9 * var(--u)); border-radius: calc(50 * var(--u)); background: #050508; box-shadow: 0 0 0 1px color-mix(in srgb, var(--bright) 20%, transparent), 0 40px 90px -30px rgb(0 0 0 / .8); }
