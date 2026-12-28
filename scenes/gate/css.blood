@@ -28,9 +28,9 @@ pub fn css() -> str {
 .gate-by { margin-left: calc(26 * var(--u)); font-size: .82em; color: var(--accent); }
 .gate-by.is-no { color: var(--muted); }
 
-.gate-slot { position: relative; flex: none; padding: calc(8 * var(--u)) calc(9 * var(--u)) calc(9 * var(--u)); outline: 0; }
+.gate-slot { position: relative; flex: none; padding: calc(8 * var(--u)) calc(11 * var(--u)) calc(17 * var(--u)); outline: 0; }
 .gate-idle { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: calc(58 * var(--u)); color: var(--ok); font-size: .92em; }
-.gate-under { position: relative; border-radius: calc(32 * var(--u)); background: var(--well); animation: gate-in .5s var(--out) both; }
+.gate-under { position: relative; border-radius: var(--r-card); background: var(--well); animation: gate-in .5s var(--out) both; }
 @keyframes gate-in { from { transform: translateY(60%); opacity: 0; } }
 .gate-hint-yes, .gate-hint-no { position: absolute; inset-block: 0; display: grid; align-content: center; width: 5.6em; font-weight: 640; line-height: 1.2; color: var(--muted); transition: color .12s, transform .12s; }
 .gate-hint-yes { left: calc(16 * var(--u)); transform-origin: left; }
@@ -38,18 +38,18 @@ pub fn css() -> str {
 .gate-hint-yes.is-past { color: var(--accent); transform: scale(1.18); }
 .gate-hint-no.is-past { color: var(--err); transform: scale(1.18); }
 
-.gate-card { position: relative; display: grid; gap: calc(13 * var(--u)); padding: calc(17 * var(--u)) calc(15 * var(--u)) calc(15 * var(--u)); border-radius: calc(32 * var(--u)); background: var(--hold); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent), 0 -14px 40px -18px rgb(0 0 0 / .6); color: var(--bright); touch-action: pan-y; cursor: grab; -webkit-user-select: none; user-select: none; transform: translateX(var(--x, 0)) rotate(calc(var(--r, 0) * .1deg)); transform-origin: 50% 160%; transition: transform .34s var(--out); }
+.gate-card { position: relative; display: grid; gap: calc(13 * var(--u)); padding: calc(17 * var(--u)) calc(15 * var(--u)) calc(15 * var(--u)); border-radius: var(--r-card); background: var(--hold); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent), 0 -14px 40px -18px rgb(0 0 0 / .6); color: var(--bright); touch-action: pan-y; cursor: grab; -webkit-user-select: none; user-select: none; transform: translateX(var(--x, 0)) rotate(calc(var(--r, 0) * .1deg)); transform-origin: 50% 160%; transition: transform .34s var(--out); }
 .gate-card.is-held { cursor: grabbing; transition: none; }
 .gate-ask { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: calc(11 * var(--u)); }
 .gate-ask .ico { width: calc(26 * var(--u)); height: calc(26 * var(--u)); color: var(--warn); }
 .gate-ask strong { display: block; font-size: 1.08em; font-weight: 640; line-height: 1.25; letter-spacing: -.01em; }
 .gate-ask p { margin-top: 3px; font-size: .88em; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
-.gate-cmd { padding: calc(12 * var(--u)) calc(13 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--well); font-size: 1em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: break-word; }
+.gate-cmd { padding: calc(12 * var(--u)) calc(13 * var(--u)); border-radius: var(--r-card); background: var(--well); font-size: 1em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: break-word; }
 .gate-cmd span { color: var(--muted); }
 .gate-cmd code { font-size: 1em; }
 .gate-note { font-size: .88em; line-height: 1.4; color: var(--text); }
 .gate-actions { display: flex; gap: calc(9 * var(--u)); }
-.gate-actions button { flex: 1; min-height: max(48px, calc(54 * var(--u))); border-radius: calc(17 * var(--u)); font-size: 1.12em; font-weight: 640; transition: background .14s, transform .14s var(--snap); }
+.gate-actions button { flex: 1; min-height: max(48px, calc(54 * var(--u))); border-radius: var(--r-control); font-size: 1.12em; font-weight: 640; transition: background .14s, transform .14s var(--snap); }
 .gate-actions button:active { transform: scale(.96); }
 .gate-no { background: var(--raised); color: var(--bright); }
 .gate-no:hover { background: color-mix(in srgb, var(--raised), var(--err) 26%); }
@@ -57,14 +57,14 @@ pub fn css() -> str {
 .gate-yes:hover { background: color-mix(in oklab, var(--accent), var(--bright) 22%); }
 .gate-actions button[disabled] { opacity: .5; cursor: not-allowed; }
 
-.gate-gone { position: absolute; left: calc(9 * var(--u)); right: calc(9 * var(--u)); bottom: calc(9 * var(--u)); pointer-events: none; transition: none; }
+.gate-gone { position: absolute; left: calc(11 * var(--u)); right: calc(11 * var(--u)); bottom: calc(17 * var(--u)); pointer-events: none; transition: none; }
 .gate-gone.is-yes { animation: gate-yes .38s cubic-bezier(.5, 0, .9, .5) both; }
 .gate-gone.is-no { animation: gate-no .38s cubic-bezier(.5, 0, .9, .5) both; }
 .gate-stamp { font-size: 1.9em; font-weight: 680; letter-spacing: -.035em; line-height: calc(54 * var(--u)); color: var(--accent); }
 .is-no .gate-stamp { color: var(--err); }
 @keyframes gate-yes { from { transform: translateX(var(--x, 0)); } 30% { transform: translateX(var(--x, 0)); } to { transform: translateX(120%) rotate(9deg); } }
 @keyframes gate-no { from { transform: translateX(var(--x, 0)); } 30% { transform: translateX(var(--x, 0)); } to { transform: translateX(-120%) rotate(-9deg); } }
-.gate-offline { position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: var(--r-1); background: var(--err); color: #14060a; font-weight: 620; white-space: nowrap; }
+.gate-offline { position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: var(--r-card); background: var(--err); color: #14060a; font-weight: 620; white-space: nowrap; }
 [data-server="down"] .dev .screen > .gate-offline { filter: none; }
 
 .gate-say { min-height: 9.4em; }

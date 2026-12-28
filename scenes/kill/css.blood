@@ -44,14 +44,14 @@ pub fn css() -> str {
 .is-boot .kill-hint::before { background: var(--link); }
 .is-down .kill-hint::before { background: var(--err); }
 .kill-verdict { color: var(--text); text-wrap: pretty; }
-.kill-verdict code { padding: .08em .36em; border-radius: 3px; background: var(--raised); color: var(--bright); }
+.kill-verdict code { padding: .08em .36em; border-radius: var(--r-tag); background: var(--raised); color: var(--bright); }
 
 .pane-head { display: flex; align-items: baseline; gap: 9px; padding-bottom: 12px; font-size: .95rem; color: var(--muted); }
 .pane-head strong { color: var(--bright); font-weight: 620; }
 .pane-head code { font-size: .84em; }
 .pane-head .ico { align-self: center; color: var(--ok); }
 
-.tube { position: relative; height: 176px; padding: 16px 18px; background: var(--bg); border-radius: var(--r-3); overflow: hidden; box-shadow: 0 0 0 1px var(--edge); }
+.tube { position: relative; height: 176px; padding: 16px 18px; background: var(--bg); border-radius: var(--r-window); overflow: hidden; box-shadow: 0 0 0 1px var(--edge); }
 .now-call { display: flex; gap: 10px; align-items: baseline; font-family: var(--mono); font-size: .92rem; }
 .now-call strong { color: var(--accent); font-weight: 600; }
 .now-call code { font-size: 1em; color: var(--bright); }
@@ -68,7 +68,7 @@ pub fn css() -> str {
 .tube-off { position: absolute; inset: 0; display: grid; place-content: center; font-family: var(--mono); color: #f7768e; animation: rise .3s .5s both; }
 
 .rows { min-height: 428px; font-family: var(--mono); font-size: .86rem; }
-.row { display: grid; grid-template-columns: 2.2em 5.6em minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 38px; padding: 0 12px; border-radius: var(--r-1); background: var(--bg); margin-top: 1px; animation: commit .5s var(--out) both; }
+.row { display: grid; grid-template-columns: 2.2em 5.6em minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 38px; padding: 0 12px; border-radius: var(--r-row); background: var(--bg); margin-top: 1px; animation: commit .5s var(--out) both; }
 @keyframes commit { from { opacity: 0; transform: translateX(-14px); } }
 .row-n { color: var(--muted); }
 .row strong { font-weight: 600; color: var(--bright); }
