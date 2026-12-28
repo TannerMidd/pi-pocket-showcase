@@ -36,6 +36,8 @@ pub struct State {
     pub busy: bool
     /// Time to the next look at the layout.
     pub measure: f32
+    /// When the work was accepted. "Start over" takes the place of that button, so a double press must not reach it.
+    pub accepted: f32
     /// Runs in this visit: a key that makes the rows new after "Start over".
     pub round: u32
     /// Reduced motion draws only when this is true.
@@ -49,7 +51,7 @@ priv const FIRST_MS: f32 = 1300.0
 pub fn new(_init: str) -> State {
     State {
         tick: kit.Ticker.new(), team: Team.new(), tree: Tree.new(), open: -1, over: -1, draft: "", touched: false,
-        busy: false, measure: 0.0, round: 0, dirty: true,
+        busy: false, measure: 0.0, accepted: 0.0, round: 0, dirty: true,
     }
 }
 
@@ -151,12 +153,14 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
         .Deny(i) => answer(mut s, i, false, mut cmds),
         .Accept => {
             if !s.team.accept() { return false }
+            s.accepted = s.tick.now
             kit.line_pulse(mut cmds, .Swarm)
             tell(mut s, mut cmds)
             cmds.focus_sel_no_scroll("#swarm-say")
             true
         }
         .Again => {
+            if !s.team.accepted() || s.tick.now - s.accepted < 700.0 { return false }
             s.team = Team.new()
             for i in 0..s.tree.vines.len() {
                 let node = s.tree.vines[i].node

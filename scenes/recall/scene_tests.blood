@@ -36,7 +36,7 @@ test "the whole story: compact, lose, search, fall, answer" {
     assert press(mut s, .Fall(117), mut cmds)
     assert !reply(s).starts_with("No.")
     play(mut s, mut cmds, 6000)
-    assert reply(s).starts_with("No. Riley")
+    assert reply(s).starts_with("No. $$55 less $$10")
     assert reply(s).contains("$$45")
     assert press(mut s, .Again, mut cmds)
     assert s.dig.phase == .Whole

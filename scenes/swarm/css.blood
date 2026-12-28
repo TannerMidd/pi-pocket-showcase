@@ -88,6 +88,7 @@ pub fn css() -> str {
   .swarm-tree { grid-area: tree; --reach: clamp(200px, 21vw, 320px); --row: 88px; padding-block: 52px 66px; }
   .swarm-foot { grid-area: foot; padding-left: 0; align-content: start; margin-top: 14px; }
   .ln-swarm-1, .ln-swarm-5 { display: none; }
+  .ln-swarm-2, .ln-swarm-3, .ln-swarm-4 { width: 28px; height: 8px; }
   .swarm-name { font-size: 1.5rem; letter-spacing: -.025em; }
 }
 "#

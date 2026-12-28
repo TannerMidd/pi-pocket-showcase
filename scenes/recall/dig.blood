@@ -92,8 +92,8 @@ pub struct Point {
 pub fn summary() -> Vec<Point> {
     [
         Point { text: "$$50 free shipping threshold", src: 58 },
-        Point { text: "Orders of exactly $$50 fixed, tests pass", src: 184 },
-        Point { text: "Cart shows the discount on its own line", src: 210 },
+        Point { text: "Orders of exactly $$50 fixed", src: 184 },
+        Point { text: "Discount has its own line", src: 210 },
     ]
 }
 

@@ -101,6 +101,9 @@ test "the whole story: 7 sessions, 1 question, accept, start over" {
     assert count(s) == "All 7 reports are in."
     assert press(mut s, .Accept, mut cmds)
     assert count(s) == "All 7 accepted."
+    // A double press on "Accept" does not start over.
+    assert !press(mut s, .Again, mut cmds)
+    play(mut s, mut cmds, 1000)
     assert press(mut s, .Again, mut cmds)
     assert s.team.started() == 0
 }

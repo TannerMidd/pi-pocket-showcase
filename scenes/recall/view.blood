@@ -50,14 +50,6 @@ priv fn surface(s: State, mut v: web.View<Msg>) {
                     v.class("recall-label")
                     v.text("Summary")
                 }
-                v.ul { v =>
-                    for p in summary() {
-                        v.li { v =>
-                            v.span { v => v.text(p.text) }
-                            pill(p.src, mut v)
-                        }
-                    }
-                }
                 if s.dig.solved {
                     v.button { v =>
                         v.key("again")
@@ -68,6 +60,14 @@ priv fn surface(s: State, mut v: web.View<Msg>) {
                         v.text("Start over")
                     }
                 }
+                v.ul { v =>
+                    for p in summary() {
+                        v.li { v =>
+                            v.span { v => v.text(p.text) }
+                            pill(p.src, mut v)
+                        }
+                    }
+                }
             }
         } else {
             v.div { v =>
@@ -75,11 +75,11 @@ priv fn surface(s: State, mut v: web.View<Msg>) {
                 v.class("recall-full")
                 v.p { v =>
                     v.class("recall-label")
-                    v.text("Context")
+                    v.text("Context, almost full")
                 }
                 v.p { v =>
                     v.class("recall-big")
-                    v.text(if s.dig.phase == .Packing { "Compacting…" } else { "Almost full. Every word is still here." })
+                    v.text(if s.dig.phase == .Packing { "Compacting…" } else { "Every word is still here." })
                 }
                 v.span { v =>
                     v.class(if s.dig.phase == .Packing { "recall-meter is-packing" } else { "recall-meter" })
@@ -132,7 +132,7 @@ priv fn surface(s: State, mut v: web.View<Msg>) {
 pub fn reply(s: State) -> str {
     let d = s.dig
     if d.solved {
-        return "No. Riley said to use the subtotal after discounts, before tax. $$55 less $$10 is $$45, and free shipping starts at $$50. That is what was said in `e#117`; I’ll check `src/shipping.js` before I change anything."
+        return "No. $$55 less $$10 is $$45, and free shipping starts at $$50. Riley said it in `e#117`: the subtotal after discounts, before tax. I’ll still check `src/shipping.js`."
     }
     if !d.lost { return "" }
     if d.open >= 0 && d.back {

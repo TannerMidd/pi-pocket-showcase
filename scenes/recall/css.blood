@@ -2,14 +2,14 @@ namespace recall
 
 pub fn css() -> str {
     r#"
-.scene-recall { --plate: min(640px, 100vw - 116px); }
+.scene-recall { --plate: min(640px, 100vw - 116px, 36vw + 245px); }
 .recall-wrap { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
 .recall-head { position: relative; width: 100%; display: grid; justify-items: center; gap: 18px; text-align: center; }
 
 /* The present: a slab that closes the shaft. */
 .recall-top { position: relative; z-index: 2; width: 100%; max-width: 1040px; margin-top: clamp(28px, 4vw, 48px); padding: 20px 20px 22px; display: grid; gap: 18px; background: var(--card); border-radius: var(--r-3) var(--r-3) 0 0; box-shadow: 0 2px 0 var(--accent); min-height: 236px; align-content: start; scroll-margin-top: 16px; }
 .recall-top:not(.is-packed) { align-content: center; }
-.recall-top.is-packed { min-height: 392px; }
+.recall-top.is-packed { min-height: 440px; }
 .recall-top:focus { outline: 0; }
 .recall-label { font-size: var(--t-small); color: var(--muted); }
 .recall-big { margin-top: 2px; font-size: 1.4rem; font-weight: 620; line-height: 1.2; letter-spacing: -.025em; color: var(--bright); }
@@ -29,13 +29,14 @@ pub fn css() -> str {
 .recall-reply.is-solved { color: var(--bright); }
 .recall-reply p { text-wrap: pretty; animation: rise .4s var(--out); }
 .recall-reply code { padding: .08em .36em; border-radius: 3px; background: var(--raised); }
-.recall-again { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; color: var(--muted); }
+.recall-sum { position: relative; }
+.recall-again { position: absolute; right: 0; top: -12px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; color: var(--muted); }
 .recall-again:hover { color: var(--bright); }
 
 /* The shaft. --v is where everything goes, and --y is where the nearest entry lies. shaft.blood has the same numbers. */
 .recall-pit { --pit: 560px; --v: calc(var(--pit) - 118px); --y: 96px; position: relative; height: var(--pit); margin-inline: calc(var(--gutter) * -1); background: var(--desk); overflow: hidden; }
 .recall-pit:focus { outline: 0; }
-.recall-gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.recall-gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; -webkit-mask: linear-gradient(#000 84%, transparent); mask: linear-gradient(#000 84%, transparent); }
 .recall-rail { --cam: 0; position: absolute; left: 50%; top: var(--y); width: var(--plate); margin-left: calc(var(--plate) / -2); }
 .plate { --d: calc(var(--at) - var(--cam)); --s: calc(1 / max(.2, 1 + .42 * var(--d))); position: absolute; inset: 0 0 auto; z-index: calc(60 - var(--at)); padding: 8px 14px 12px; transform-origin: 50% 0; transform: translateY(calc((var(--v) - var(--y)) * (1 - var(--s)))) scale(var(--s)); opacity: calc(min(1, 1 + 2.4 * var(--d)) * (1.06 - .17 * max(0, var(--d)))); background: var(--desk); pointer-events: none; }
 .plate-head { display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-size: .95rem; }
@@ -90,19 +91,22 @@ pub fn css() -> str {
 
 /* The line stays in the margin beside the words, then goes into the shaft and out of its depth. */
 .ln-recall-0 { left: 50%; top: 0; width: 26px; height: 8px; }
-.ln-recall-1 { left: calc(100% + 8px); top: 10px; width: 8px; height: 4px; }
-.ln-recall-2 { left: calc(50% + min(50vw - 28px, 490px)); top: 0; width: 10px; height: 4px; }
-.ln-recall-3 { left: calc(100% - 8px); top: 100%; width: 8px; height: 4px; }
-.ln-recall-4 { left: calc(100% + 8px); top: 100%; width: 8px; height: 4px; }
+.ln-recall-1 { left: calc(100% + 8px); top: 10px; width: 13px; height: 4px; }
+.ln-recall-2 { left: calc(50% + min(50vw - var(--gutter) - 14px, 490px)); top: 0; width: 16px; height: 5px; }
+.ln-recall-3 { left: calc(100% - 8px); top: 100%; width: 13px; height: 4px; }
+.ln-recall-4 { left: calc(100% + 8px); top: 100%; width: 13px; height: 4px; }
 .ln-recall-5 { left: 50%; top: 100%; width: 26px; height: 8px; }
 
+@media (min-width: 700px) {
+  .recall-top, .recall-top.is-packed { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); min-height: 264px; }
+}
 @media (min-width: 900px) {
-  .recall-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 40px; padding: 24px 28px 26px; min-height: 256px; align-items: start; }
+  .recall-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 40px; padding: 24px 28px 26px; min-height: 232px; align-items: start; }
   .recall-top:not(.is-packed) { align-items: center; align-content: center; }
   .recall-top:not(.is-packed) .recall-talk { justify-items: end; }
   .recall-big { font-size: 1.9rem; letter-spacing: -.035em; }
   .recall-head .lead { max-width: 46em; }
-  .recall-top.is-packed { min-height: 256px; }
+  .recall-top.is-packed { min-height: 232px; }
   .recall-pit { --pit: 600px; }
   .plate-text { font-size: 1.7rem; letter-spacing: -.025em; }
   .plate-tool { font-size: 1.25rem; letter-spacing: 0; }
