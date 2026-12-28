@@ -302,8 +302,8 @@ priv const WIDE_CSS: str = r#"
   .ln-more-0 { left: 62%; }
   .ln-more-1 { left: 92%; top: 40%; width: 90px; height: 26px; }
   .ln-more-2 { left: 97%; top: 62%; width: 50px; height: 20px; }
-  .ln-more-3 { left: 46%; top: 24%; width: 420px; height: 36px; }
-  .ln-more-4 { left: 46%; top: 92%; width: 420px; height: 36px; }
-  .ln-more-5 { left: 66%; top: 90%; width: 60px; height: 20px; }
+  .ln-more-3 { left: 52%; top: 18%; width: 380px; height: 36px; }
+  .ln-more-4 { left: 24%; top: 82%; width: 250px; height: 30px; }
+  .ln-more-5 { display: none; }
 }
 "#
