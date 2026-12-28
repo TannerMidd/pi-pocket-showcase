@@ -6,6 +6,17 @@ priv const TITLE: str = "Pi Pocket: kill the server, keep the run"
 priv const DESCRIPTION: str =
     "Pi Pocket runs the Pi coding agent on your own computer and saves every step. Play with it here: kill the server mid-run, and the run continues."
 
+/// The scenes on the page, in order. A scene that is not here has no section and no island: add it when it is finished.
+priv fn finished() -> Vec<kit.Scene> { [.Hero, .Kill, .Swarm, .Recall] }
+
+/// The line under the last scene while some scenes are still missing.
+priv const SOON: str = "More scenes are on the way."
+priv const SOON_CSS: str = r#"
+.soon { position: relative; padding: 150px var(--gutter) 96px; text-align: center; color: var(--muted); }
+.ln-finale-0 { left: 50%; top: 0; width: 26px; height: 8px; }
+.ln-finale-1 { left: 50%; top: 118px; width: 2px; height: 1px; }
+"#
+
 priv fn spec(id: str, src: str, trigger: web.IslandTrigger) -> web.IslandSpec {
     web.IslandSpec { name: id.clone(), src: src.clone(), trigger, resume: true }
 }
@@ -15,20 +26,44 @@ priv fn wasm(mut s: web_build.Site, id: str) -> str needs { std.sys.Fs } fails {
     s.add_asset("$id.wasm", "target/islands/$id.wasm")?
 }
 
+priv fn scene_css(scene: kit.Scene) -> str {
+    match scene {
+        .Hero => hero.css(),
+        .Kill => kill.css(),
+        .Gate => gate.css(),
+        .Swarm => swarm.css(),
+        .Crew => crew.css(),
+        .Recall => recall.css(),
+        .Themes => themes.css(),
+        .More => more.css(),
+        .Finale => finale.css(),
+    }
+}
+
+/// Only the hero loads at once. The others load when they come near the window.
+priv fn section(mut v: web.View<web.NoMsg>, scene: kit.Scene, src: str) {
+    let sp = spec(scene.id(), src, if scene == .Hero { .Load } else { .Visible })
+    match scene {
+        .Hero => v.island_of<web.NoMsg, hero.State, hero.Msg>(sp, hero.new, hero.draw),
+        .Kill => v.island_of<web.NoMsg, kill.State, kill.Msg>(sp, kill.new, kill.draw),
+        .Gate => v.island_of<web.NoMsg, gate.State, gate.Msg>(sp, gate.new, gate.draw),
+        .Swarm => v.island_of<web.NoMsg, swarm.State, swarm.Msg>(sp, swarm.new, swarm.draw),
+        .Crew => v.island_of<web.NoMsg, crew.State, crew.Msg>(sp, crew.new, crew.draw),
+        .Recall => v.island_of<web.NoMsg, recall.State, recall.Msg>(sp, recall.new, recall.draw),
+        .Themes => v.island_of<web.NoMsg, themes.State, themes.Msg>(sp, themes.new, themes.draw),
+        .More => v.island_of<web.NoMsg, more.State, more.Msg>(sp, more.new, more.draw),
+        .Finale => v.island_of<web.NoMsg, finale.State, finale.Msg>(sp, finale.new, finale.draw),
+    }
+}
+
 priv fn css(geist: str, mono: str) -> str {
     let c = kit.Css.new()
     c.add(kit.fonts_css(geist, mono))
     kit.base_css(mut c)
     c.add(line.css())
-    c.add(hero.css())
-    c.add(kill.css())
-    c.add(gate.css())
-    c.add(swarm.css())
-    c.add(crew.css())
-    c.add(recall.css())
-    c.add(themes.css())
-    c.add(more.css())
-    c.add(finale.css())
+    let scenes = finished()
+    for scene in scenes { c.add(scene_css(scene)) }
+    if scenes.len() < kit.SCENE_COUNT { c.add(SOON_CSS) }
     c.finish()
 }
 
@@ -46,15 +81,9 @@ priv fn build() -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoErro
     let sheet_url = s.add_asset_bytes("site.css", std.bytes.Bytes.into_vec(move sheet))
 
     let line_wasm = wasm(mut s, "line")?
-    let hero_wasm = wasm(mut s, "hero")?
-    let kill_wasm = wasm(mut s, "kill")?
-    let gate_wasm = wasm(mut s, "gate")?
-    let swarm_wasm = wasm(mut s, "swarm")?
-    let crew_wasm = wasm(mut s, "crew")?
-    let recall_wasm = wasm(mut s, "recall")?
-    let themes_wasm = wasm(mut s, "themes")?
-    let more_wasm = wasm(mut s, "more")?
-    let finale_wasm = wasm(mut s, "finale")?
+    let scenes = finished()
+    let urls: Vec<str> = []
+    for scene in scenes { urls.push(wasm(mut s, scene.id())?) }
 
     let v = web.View.new<web.NoMsg>()
     v.a("#hero") { v =>
@@ -66,15 +95,16 @@ priv fn build() -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoErro
         v.class("page")
         v.island_of<web.NoMsg, line.State, line.Msg>(spec("line", line_wasm, .Load), line.new, line.draw)
         v.main_el { v =>
-            v.island_of<web.NoMsg, hero.State, hero.Msg>(spec("hero", hero_wasm, .Load), hero.new, hero.draw)
-            v.island_of<web.NoMsg, kill.State, kill.Msg>(spec("kill", kill_wasm, .Visible), kill.new, kill.draw)
-            v.island_of<web.NoMsg, gate.State, gate.Msg>(spec("gate", gate_wasm, .Visible), gate.new, gate.draw)
-            v.island_of<web.NoMsg, swarm.State, swarm.Msg>(spec("swarm", swarm_wasm, .Visible), swarm.new, swarm.draw)
-            v.island_of<web.NoMsg, crew.State, crew.Msg>(spec("crew", crew_wasm, .Visible), crew.new, crew.draw)
-            v.island_of<web.NoMsg, recall.State, recall.Msg>(spec("recall", recall_wasm, .Visible), recall.new, recall.draw)
-            v.island_of<web.NoMsg, themes.State, themes.Msg>(spec("themes", themes_wasm, .Visible), themes.new, themes.draw)
-            v.island_of<web.NoMsg, more.State, more.Msg>(spec("more", more_wasm, .Visible), more.new, more.draw)
-            v.island_of<web.NoMsg, finale.State, finale.Msg>(spec("finale", finale_wasm, .Visible), finale.new, finale.draw)
+            for i in 0..scenes.len() { section(mut v, scenes[i], urls[i]) }
+            if scenes.len() < kit.SCENE_COUNT {
+                v.p { v =>
+                    v.class("soon")
+                    // The line runs out to a point above the words.
+                    kit.anchor(mut v, .Finale, 0)
+                    kit.anchor(mut v, .Finale, 1)
+                    v.text(SOON)
+                }
+            }
         }
     }
 

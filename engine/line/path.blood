@@ -27,6 +27,8 @@ pub struct Pt {
     pub spread: f32
     pub amp: f32
     pub scene: u32
+    /// The scene that follows on this page, or the same one at the end. A page can leave scenes out.
+    pub next: u32
     /// 0 at the first anchor of the scene, 1 at the first anchor of the next one.
     pub u: f32
     /// How far a wide glow can reach before it folds over itself in a bend.
@@ -128,6 +130,7 @@ pub fn path_build(a: Vec<Anchor>) -> Vec<Pt> {
         let first = scene_first(a, p.scene)
         let last = scene_last(a, p.scene)
         let span: f32 = (last - first + 1).to_f32()
+        let next = if last + 1 < a.len() { a[last + 1].scene } else { p.scene }
         for k in 0..steps {
             let t: f32 = k.to_f32() / steps.to_f32()
             let x = hermite(p.x, m0x, q.x, m1x, t)
@@ -144,6 +147,7 @@ pub fn path_build(a: Vec<Anchor>) -> Vec<Pt> {
                 spread: p.spread + (q.spread - p.spread) * e,
                 amp: p.amp + (q.amp - p.amp) * e,
                 scene: p.scene,
+                next,
                 u: std.f32.min(along / span, 1.0),
                 room: ROOM,
             })

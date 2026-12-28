@@ -13,11 +13,12 @@ pub fn css() -> str {
 .ln-kill-1 { left: calc(100% + var(--gutter) + 6px); top: 50%; width: 30px; height: 10px; }
 .ln-kill-2 { left: 50%; top: 50%; width: 34px; height: 12px; }
 .ln-kill-3 { left: calc(50% + 50vw - 6px); top: 55%; width: 30px; height: 10px; }
-.ln-kill-4 { display: none; }
+/* Along the right edge, beside the notes. */
+.ln-kill-4 { left: calc(100% - 9px); top: calc(100% - clamp(88px, 13vh, 168px) + 6px); width: 14px; height: 5px; }
 .ln-kill-5 { left: 50%; top: 100%; width: 26px; height: 8px; }
 
 /* A real button: a dome in a dark well. The ring shows how far the open step is. */
-.kill-ring { --size: clamp(188px, 52vw, 292px); position: relative; width: var(--size); height: var(--size); border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--tone) calc(var(--p) * .1%), var(--raised) 0); transition: background .2s; }
+.kill-ring { --size: clamp(204px, 60vw, 292px); position: relative; width: var(--size); height: var(--size); border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--tone) calc(var(--p) * .1%), var(--raised) 0); transition: background .2s; }
 .kill-ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--desk); }
 .kill-ring::after { content: ""; position: absolute; inset: 14px; border-radius: 50%; background: #050507; box-shadow: inset 0 3px 10px #000, 0 1px 0 color-mix(in srgb, var(--bright) 14%, transparent); }
 .tone-resend { --tone: var(--link); }
@@ -103,10 +104,11 @@ pub fn css() -> str {
   .ln-kill-1 { left: 49%; top: 40%; width: 74px; height: 26px; }
   .ln-kill-2 { width: 40px; height: 16px; }
   .ln-kill-3 { display: none; }
-  .ln-kill-4 { display: block; left: 6%; top: 82%; width: 130px; height: 34px; }
+  .ln-kill-4 { left: 6%; top: 82%; width: 130px; height: 34px; }
   .ln-kill-5 { left: 56%; width: 40px; height: 14px; }
 }
 @media (max-width: 420px) {
+  .kill-cap { font-size: 1.04rem; }
   .row { grid-template-columns: 1.7em 4.9em minmax(0, 1fr) auto; gap: 7px; padding: 0 8px; font-size: .8rem; }
 }
 "#

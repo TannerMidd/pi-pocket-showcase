@@ -34,6 +34,14 @@ test "the path is dense, ordered, and knows its scenes" {
     assert path_build([]).is_empty()
 }
 
+test "a scene that is not on the page leaves no gap" {
+    let p = path_build(anchors_parse("0,0,1000,4000,page\n500,0,9,9,ln-kill-0\n500,900,9,9,ln-kill-1\n500,900,9,9,ln-swarm-0\n500,1800,9,9,ln-swarm-1"))
+    let swarm = kit.Scene.Swarm.index().to_u32()
+    assert p[0].next == swarm
+    assert p[p.len() - 1].next == swarm
+    for i in 1..p.len() { assert p[i].s - p[i - 1].s < 14.0 }
+}
+
 test "a dead server spreads from where it was hit, and comes back the same way" {
     let f = Front { up: false, from: 1000.0, r: 0.0 }
     let (a0, _) = f.at(3000.0)

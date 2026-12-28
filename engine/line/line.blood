@@ -392,7 +392,7 @@ priv fn paint(mut s: State, sized: bool, mut cmds: web.Cmds<Msg>) {
             let p = s.path[i]
             let f = s.fx[p.scene.to_u64()]
             // The end of a scene takes the state of the next one, so that nothing jumps where they meet.
-            let next = if p.scene + 1 < kit.SCENE_COUNT.to_u32() { s.fx[p.scene.to_u64() + 1] } else { f }
+            let next = s.fx[p.next.to_u64()]
             let k = std.f32.smoothstep(0.86, 1.0, p.u)
             let (server, flash) = s.front.at(p.s)
             let alive = (f.alive_at(p.u) * (1.0 - k) + next.alive * k) * server

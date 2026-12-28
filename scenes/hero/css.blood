@@ -11,7 +11,7 @@ pub fn css() -> str {
 .hero-intro { position: relative; display: grid; gap: 28px; margin-top: clamp(26px, 4.4vh, 46px); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .stage { position: relative; margin-top: 96px; }
-.hero-note { margin-top: 28px; }
+.hero-note { margin-top: 28px; max-width: 14.5em; }
 
 /* The line comes in from the right, passes under the words, and runs through both devices. */
 .ln-hero-0 { left: 103%; top: 30px; width: 40px; height: 12px; }
@@ -54,6 +54,7 @@ pub fn css() -> str {
   .hero-desktop .chat-col { padding-right: 150px; }
   .hero-desktop .composer, .hero-desktop .chips { margin-left: 18px; width: calc(100% - 180px); }
   .hero-phone { position: absolute; right: 0; top: 74px; margin: 0; --u: .9px; --field: 0px; }
+  .hero-note { max-width: 21em; }
   .stage { margin-top: clamp(48px, 8vh, 84px); }
   .ln-hero-0 { left: 104%; top: 110px; width: 90px; height: 24px; }
   .ln-hero-1 { left: 96%; top: 40%; width: 110px; height: 34px; }
@@ -63,6 +64,7 @@ pub fn css() -> str {
 }
 @media (min-width: 1160px) {
   .win { grid-template-columns: 232px minmax(0, 1fr); }
+  .hero-note { max-width: none; }
   .side { display: block; }
   .hero-desktop { width: calc(100% - 170px); }
   .hero-desktop .chat-col { padding-right: calc(18 * var(--u)); }
