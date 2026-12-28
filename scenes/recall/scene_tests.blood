@@ -1,7 +1,106 @@
 namespace recall
 
-test "the server's HTML has the heading" {
+priv fn play(mut s: State, mut cmds: web.Cmds<Msg>, ms: u32) {
+    let left = ms
+    while left > 0 {
+        let _ = host(mut s, web.HostEvent.decode(1, 901, "0,50,1,1440,900,0"), mut cmds)
+        left = left.saturating_sub(50)
+    }
+}
+
+priv fn seen(mut cmds: web.Cmds<Msg>) -> State {
+    let s = new("")
+    init(mut s, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "1,1"), mut cmds)
+    s
+}
+
+priv fn press(mut s: State, m: Msg, mut cmds: web.Cmds<Msg>) -> bool { on(mut s, m, web.Event.empty(), mut cmds) }
+
+priv fn html(s: State) -> str {
     let v = web.View.new<Msg>()
-    draw(new(""), mut v)
-    assert v.render_html(.Static).contains("<h2")
+    draw(s, mut v)
+    v.render_html(.Static)
+}
+
+test "the whole story: compact, lose, search, fall, answer" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    assert !press(mut s, .Sent, mut cmds)
+    assert press(mut s, .Compact, mut cmds)
+    assert !press(mut s, .Compact, mut cmds)
+    play(mut s, mut cmds, 6000)
+    assert reply(s).contains("That detail is gone")
+    assert press(mut s, .Try(0), mut cmds)
+    assert html(s).contains("e#117")
+    assert press(mut s, .Fall(117), mut cmds)
+    assert !reply(s).starts_with("No.")
+    play(mut s, mut cmds, 6000)
+    assert reply(s).starts_with("No. $$55 less $$10")
+    assert reply(s).contains("$$45")
+    assert press(mut s, .Again, mut cmds)
+    assert s.dig.phase == .Whole
+}
+
+test "a search without a match says so and offers words that match" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    let _ = press(mut s, .Compact, mut cmds)
+    play(mut s, mut cmds, 6000)
+    let _ = on(mut s, .Typed, web.Event { kind: 2, value: "giraffe" }, mut cmds)
+    assert html(s).contains("No matching entries found.")
+    for i in 0..TRY.len() { assert !search(s.dig.all, TRY[i]).is_empty() }
+}
+
+test "marked text keeps every letter" {
+    for q in ["discount", "e", "’", "tax before", "zzz", "$$50", "s ss"] {
+        for x in history() {
+            let v = web.View.new<Msg>()
+            marked(x.text, words(q), mut v)
+            let h = v.render_html(.Static).replace("<mark>", "").replace("</mark>", "").replace("<span>", "").replace("</span>", "")
+            assert h.replace("&gt;", ">") == x.text
+        }
+    }
+}
+
+test "while the server is down nothing moves" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    let _ = press(mut s, .Compact, mut cmds)
+    play(mut s, mut cmds, 6000)
+    let _ = press(mut s, .Fall(117), mut cmds)
+    play(mut s, mut cmds, 400)
+    s.shaft.up = false
+    let at = s.dig.depth()
+    play(mut s, mut cmds, 4000)
+    assert s.dig.depth() == at
+    assert !press(mut s, .Surface, mut cmds)
+    s.shaft.up = true
+    play(mut s, mut cmds, 6000)
+    assert s.dig.solved
+}
+
+test "numbers for the style sheet" {
+    assert css_number(0.0) == "0.000"
+    assert css_number(-1.5) == "-1.500"
+    assert css_number(14.0625) == "14.063"
+    assert css_number(3.005) == "3.005"
+}
+
+test "the line goes down, turns, and comes back to the top" {
+    let p = way(1440.0, 600.0, 1152.0, 0.36)
+    let n = p.len()
+    assert n == POINTS
+    assert std.f32.abs(p[0].x - 1152.0) < 0.5
+    assert std.f32.abs(p[0].y) < 0.5
+    assert std.f32.abs(p[n - 1].x - 288.0) < 0.5
+    assert std.f32.abs(p[n - 1].y) < 0.5
+    assert p[DOWN + TURN / 2].y > 150.0
+}
+
+test "the server's HTML has the heading, the history and the first action" {
+    let h = html(new(""))
+    assert h.contains("<h2")
+    assert h.contains("Compact the conversation")
+    assert h.contains("Use the subtotal after discounts, before tax.")
 }

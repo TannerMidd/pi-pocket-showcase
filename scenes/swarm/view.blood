@@ -1,0 +1,280 @@
+/// The lead on one side, the tree on the other. Each session is a leaf that can open.
+namespace swarm
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    kit.scene(mut v, .Swarm, .Move, .Down) { v =>
+        kit.anchor(mut v, .Swarm, 0)
+        v.div { v =>
+            v.class("wrap swarm-grid")
+            lead(s, mut v)
+            v.div { v =>
+                v.id("swarm-tree")
+                v.class("swarm-tree")
+                v.el("canvas") { v =>
+                    v.id("swarm-gl")
+                    v.class("swarm-gl")
+                    v.aria_hidden()
+                }
+                kit.anchor(mut v, .Swarm, 2)
+                kit.anchor(mut v, .Swarm, 3)
+                kit.anchor(mut v, .Swarm, 4)
+                v.ol { v =>
+                    v.class("swarm-rows")
+                    v.aria_label("Linked sessions")
+                    for i in 0..JOBS { leaf(s, i, mut v) }
+                }
+            }
+            say(s, mut v)
+        }
+        kit.anchor(mut v, .Swarm, 6)
+    }
+}
+
+priv fn lead(s: State, mut v: web.View<Msg>) {
+    let n = s.team.started()
+    v.div { v =>
+        v.class("swarm-lead")
+        kit.anchor(mut v, .Swarm, 1)
+        kit.title(mut v, .Swarm, "Split the run.")
+        v.p { v =>
+            v.class("lead")
+            v.text("Pi can hand work to linked sessions and give each one its own git worktree. Open one and steer it. When it ends, its report comes back by itself.")
+        }
+        v.div { v =>
+            v.class("swarm-goal")
+            v.span { v =>
+                v.class("pi-mark")
+                v.aria_hidden()
+                v.text("π")
+            }
+            v.p { v =>
+                v.span { v => v.text("The lead’s job") }
+                v.strong { v => v.text(GOAL) }
+            }
+        }
+        v.button { v =>
+            v.id("swarm-next")
+            v.type_attr("button")
+            v.class("btn btn-primary swarm-next")
+            v.aria("disabled", if s.team.next() is .None { "true" } else { "false" })
+            v.on_click(.Next)
+            kit.icon(mut v, .Branch)
+            v.text(if s.team.next() is .None { "All $n are started" } else { "Start a linked session" })
+        }
+    }
+}
+
+priv fn state_class(p: Phase) -> str {
+    match p {
+        .Planned => "is-planned",
+        .Working => "is-working",
+        .Waiting => "is-waiting",
+        .Reported => "is-reported",
+    }
+}
+
+priv fn leaf(s: State, i: u64, mut v: web.View<Msg>) {
+    let j = job(i)
+    let w = s.team.all[i]
+    let open = s.open == i.to_i32() && w.phase != .Planned
+    let n = i.to_u32()
+    let round = s.round
+    let state = state_class(w.phase)
+    v.li { v =>
+        v.key("j$round-$i")
+        v.class(if open { "swarm-row swarm-row-$i $state is-open" } else { "swarm-row swarm-row-$i $state" })
+        v.on_pointer_enter(.Over(n))
+        v.on_pointer_leave(.Out)
+        v.span { v =>
+            v.id("swarm-node-$i")
+            v.class("swarm-node")
+            v.aria_hidden()
+            if w.phase == .Reported { kit.icon(mut v, .Check) }
+        }
+        v.button { v =>
+            v.id("swarm-leaf-$i")
+            v.type_attr("button")
+            v.class("swarm-leaf")
+            if w.phase != .Planned { v.aria("expanded", if open { "true" } else { "false" }) }
+            v.on_click(.Leaf(n))
+            v.span { v =>
+                v.class("swarm-name")
+                v.text(j.title)
+            }
+            v.span { v =>
+                v.class("swarm-now")
+                v.text(now(s, i))
+            }
+        }
+        if w.phase == .Waiting { ask(n, mut v) }
+        if open { room(s, i, mut v) }
+    }
+}
+
+/// The line under a session's name.
+pub fn now(s: State, i: u64) -> str {
+    let w = s.team.all[i]
+    match w.phase {
+        .Planned => "Not started",
+        .Working => w.now(),
+        .Waiting => "Waits for you",
+        .Reported => s.team.report(i),
+    }
+}
+
+/// A call that waits for approval is allowed or denied in its row.
+priv fn ask(n: u32, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.key("ask")
+        v.class("swarm-ask")
+        v.code { v => v.text(COMMAND) }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("swarm-allow")
+            v.on_click(.Allow(n))
+            v.text("Allow")
+        }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("swarm-deny")
+            v.on_click(.Deny(n))
+            v.text("Deny")
+        }
+    }
+}
+
+/// The open session: where it works, what was said, and a message box.
+priv fn room(s: State, i: u64, mut v: web.View<Msg>) {
+    let j = job(i)
+    let w = s.team.all[i]
+    v.div { v =>
+        v.key("room")
+        v.class("swarm-room dev")
+        v.p { v =>
+            v.class("swarm-branch")
+            kit.icon(mut v, .Branch)
+            v.code { v => v.text(j.branch) }
+        }
+        v.ol { v =>
+            v.class("swarm-log")
+            for k in 0..w.log.len() { said(w.log[k], k, mut v) }
+            if w.phase == .Working {
+                v.li { v =>
+                    v.key("now")
+                    v.class("swarm-line")
+                    v.span { v => v.class("mark mark-run"); v.aria_hidden() }
+                    v.span { v => v.text(w.now()) }
+                }
+            }
+            for k in 0..w.inbox.len() {
+                v.li { v =>
+                    v.key("in$k")
+                    v.class("swarm-line swarm-queued")
+                    v.strong { v => v.text("You") }
+                    v.span { v => v.text("${w.inbox[k]} (goes in at the next pause)") }
+                }
+            }
+        }
+        let used = false
+        for l in w.log { if l.text == j.hint { used = true } }
+        for m in w.inbox { if m == j.hint { used = true } }
+        if !used {
+            v.button { v =>
+                v.key("hint")
+                v.type_attr("button")
+                v.class("chip")
+                v.on_click(.Hint)
+                v.text(j.hint)
+            }
+        }
+        let title = j.title.clone()
+        kit.composer(
+            mut v,
+            kit.ComposerText { label: "Message to $title", draft: s.draft.clone(), placeholder: "Steer this session…" },
+            .Typed,
+            .Sent,
+        )
+    }
+}
+
+priv fn said(l: Line, k: u64, mut v: web.View<Msg>) {
+    v.li { v =>
+        v.key("l$k")
+        v.class("swarm-line")
+        match l.who {
+            .Pi => v.span { v =>
+                v.class("mark mark-ok")
+                v.aria_hidden()
+                kit.icon(mut v, .Check)
+            },
+            .Lead => v.strong { v => v.text("Lead") },
+            .You => v.strong { v => v.text("You") },
+        }
+        v.span { v => v.text(l.text.replace("`", "")) }
+    }
+}
+
+/// What the lead knows now.
+pub fn count(s: State) -> str {
+    let n = s.team.started()
+    let r = s.team.reported()
+    if n == 0 { return "One run, for now." }
+    if s.team.accepted() { return if n == 1 { "Accepted." } else { "All $n accepted." } }
+    if s.team.merged() { return if n == 1 { "The report is in." } else { "All $n reports are in." } }
+    if r == 0 && s.team.waiting() > 0 {
+        let w = s.team.working()
+        return if w == 0 { "1 session waits." } else { "$w at work, 1 waits." }
+    }
+    if r == 0 { return if n == 1 { "1 session at work." } else { "$n sessions at work." } }
+    "$r of $n reports in."
+}
+
+pub fn detail(s: State) -> str {
+    if s.team.started() == 0 { return "Start a session, and the line forks." }
+    if s.team.waiting() > 0 {
+        return if s.team.working() > 0 { "One session waits for you. The others go on." } else { "One session waits for you. Allow its command, or deny it." }
+    }
+    if s.team.accepted() { return "The sessions stay in the list, and the branches stay in git. A clean worktree goes after 2 hours without activity." }
+    if s.team.merged() { return "One run again. Send a session another message, or accept the work." }
+    if s.team.reported() == 0 { return "Open one to see its worktree and steer it." }
+    "Each report goes to the lead as soon as its session ends."
+}
+
+priv fn say(s: State, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("swarm-foot")
+        kit.anchor(mut v, .Swarm, 5)
+        v.div { v =>
+            v.id("swarm-say")
+            v.class(if s.team.waiting() > 0 { "swarm-say is-asking" } else { "swarm-say" })
+            v.role("status")
+            v.attr("tabindex", "-1")
+            v.p { v =>
+                v.class("swarm-count")
+                v.text(count(s))
+            }
+            v.p { v => v.text(detail(s)) }
+        }
+        if s.team.merged() {
+            v.div { v =>
+                v.key("done")
+                v.class("swarm-done")
+                if s.team.accepted() {
+                    kit.button(mut v, .Quiet, .Again) { v =>
+                        kit.icon(mut v, .Replay)
+                        v.text("Start over")
+                    }
+                } else {
+                    kit.button(mut v, .Quiet, .Accept) { v =>
+                        kit.icon(mut v, .Check)
+                        v.text("Accept the work")
+                    }
+                }
+            }
+        }
+        v.p { v =>
+            v.class("demo-note")
+            v.text("A demo with 7 small jobs. Pi Pocket itself sets no limit on linked sessions. Agent Teams and Lancet Guard, which asks before risky commands, are extensions: turn them on first. A new install starts with extensions off.")
+        }
+    }
+}

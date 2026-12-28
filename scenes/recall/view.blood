@@ -1,0 +1,388 @@
+/// The present on top, the shaft of history under it.
+namespace recall
+
+pub const QUESTION: str = "A $$55 cart has a $$10 coupon. Does it get free shipping?"
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    kit.scene(mut v, .Recall, .Move, .Down) { v =>
+        kit.anchor(mut v, .Recall, 0)
+        v.div { v =>
+            v.class("wrap recall-wrap")
+            v.div { v =>
+                v.class("recall-head")
+                kit.anchor(mut v, .Recall, 1)
+                kit.title(mut v, .Recall, "It forgot. Dig it up.")
+                v.p { v =>
+                    v.class("lead")
+                    v.text("A long conversation gets compacted into a summary, and details fall out. With Total Recall, Pi searches the stored history and reads the exact words.")
+                }
+            }
+            surface(s, mut v)
+        }
+        pit(s, mut v)
+        v.div { v =>
+            v.class("wrap recall-end")
+            kit.anchor(mut v, .Recall, 4)
+            v.p { v =>
+                v.class("demo-note recall-note")
+                v.text("A demo history. Total Recall is an extension, and a new install starts with extensions off. It reads this session only, back to the last /reset, and only what was stored. What Pi recalls goes to your current model provider. It shows what was said, not what the files say now.")
+            }
+        }
+        kit.anchor(mut v, .Recall, 5)
+    }
+}
+
+// ── The present ─────────────────────────────────────────────────────────────
+
+priv fn surface(s: State, mut v: web.View<Msg>) {
+    let packed = s.dig.phase == .Packed
+    v.div { v =>
+        v.id("recall-top")
+        v.class(if packed { "recall-top is-packed" } else { "recall-top" })
+        v.role("group")
+        v.aria_label("What Pi has in its context now")
+        v.attr("tabindex", "-1")
+        if packed {
+            v.div { v =>
+                v.key("sum")
+                v.class("recall-sum")
+                v.p { v =>
+                    v.class("recall-label")
+                    v.text("Summary")
+                }
+                if s.dig.solved {
+                    v.button { v =>
+                        v.key("again")
+                        v.type_attr("button")
+                        v.class("recall-again")
+                        v.on_click(.Again)
+                        kit.icon(mut v, .Replay)
+                        v.text("Start over")
+                    }
+                }
+                v.ul { v =>
+                    for p in summary() {
+                        v.li { v =>
+                            v.span { v => v.text(p.text) }
+                            pill(p.src, mut v)
+                        }
+                    }
+                }
+            }
+        } else {
+            v.div { v =>
+                v.key("full")
+                v.class("recall-full")
+                v.p { v =>
+                    v.class("recall-label")
+                    v.text("Context, almost full")
+                }
+                v.p { v =>
+                    v.class("recall-big")
+                    v.text(if s.dig.phase == .Packing { "Compacting…" } else { "Every word is still here." })
+                }
+                v.span { v =>
+                    v.class(if s.dig.phase == .Packing { "recall-meter is-packing" } else { "recall-meter" })
+                    v.aria_hidden()
+                }
+            }
+        }
+        v.div { v =>
+            v.key("talk")
+            v.class("recall-talk")
+            if !packed {
+                v.button { v =>
+                    v.key("go")
+                    v.id("recall-compact")
+                    v.type_attr("button")
+                    v.class("btn btn-primary")
+                    v.aria("disabled", if s.dig.phase == .Packing { "true" } else { "false" })
+                    v.on_click(.Compact)
+                    kit.icon(mut v, .Layers)
+                    v.text("Compact the conversation")
+                }
+            }
+            if packed && s.dig.asked {
+                v.p { v =>
+                    v.key("q")
+                    v.class("recall-ask")
+                    v.strong { v => v.text("You") }
+                    v.text(QUESTION)
+                }
+            }
+            v.div { v =>
+                v.key("a")
+                v.class(if s.dig.solved { "recall-reply is-solved" } else { "recall-reply" })
+                v.role("status")
+                let said = reply(s)
+                if packed && !said.is_empty() {
+                    v.span { v =>
+                        v.class("pi-mark")
+                        v.aria_hidden()
+                        v.text("π")
+                    }
+                    kit.prose(mut v, said)
+                }
+            }
+        }
+    }
+}
+
+/// What Pi says. It knows the summary, and what was read.
+pub fn reply(s: State) -> str {
+    let d = s.dig
+    if d.solved {
+        return "No. $$55 less $$10 is $$45, and free shipping starts at $$50. Riley said it in `e#117`: the subtotal after discounts, before tax. I’ll still check `src/shipping.js`."
+    }
+    if !d.lost { return "" }
+    if d.open >= 0 && d.back {
+        let id = d.open_id()
+        if id == 0 { return "That is `/reset`. Recall stops here." }
+        if id == 108 { return "That’s the question. The answer must be close." }
+        return "`e#$id` doesn’t say if the coupon counts."
+    }
+    "My summary has $$50, but not if the coupon counts. That detail is gone."
+}
+
+/// A source that falls to its entry.
+priv fn pill(id: u32, mut v: web.View<Msg>) {
+    v.button { v =>
+        v.type_attr("button")
+        v.class("recall-pill")
+        v.aria_label("Go to entry $id")
+        v.on_click(.Fall(id))
+        v.span { v => v.text("e#$id") }
+    }
+}
+
+// ── The shaft ───────────────────────────────────────────────────────────────
+
+priv fn pit(s: State, mut v: web.View<Msg>) {
+    let d = s.dig
+    let state = if d.phase != .Packed { "is-whole" } else if d.open >= 0 { "is-deep" } else if words(d.query).is_empty() { "is-lost" } else { "is-search" }
+    v.div { v =>
+        v.id("recall-pit")
+        v.class("recall-pit $state")
+        v.role("group")
+        v.aria_label("The stored history of this session")
+        v.attr("tabindex", "-1")
+        kit.anchor(mut v, .Recall, 2)
+        kit.anchor(mut v, .Recall, 3)
+        v.el("canvas") { v =>
+            v.id("recall-gl")
+            v.class("recall-gl")
+            v.aria_hidden()
+        }
+        v.ol { v =>
+            v.id("recall-rail")
+            v.class("recall-rail")
+            v.aria_label("Messages, newest first")
+            for i in 0..d.all.len() { plate(d, i, mut v) }
+            let n = d.all.len()
+            v.li { v =>
+                v.key("floor")
+                v.class(if d.open == n.to_i32() { "plate plate-floor is-open" } else { "plate plate-floor" })
+                v.style_attr("--at:$n")
+                v.code { v => v.text("/reset") }
+                v.p { v => v.text("A new context started here. Recall stops.") }
+            }
+        }
+        if d.phase == .Packed { mouth(s, mut v) }
+        if d.open >= 0 { gauge(s, mut v) }
+    }
+}
+
+priv fn plate(d: Dig, i: u64, mut v: web.View<Msg>) {
+    let id = d.all[i].id
+    let who = d.all[i].who
+    v.li { v =>
+        v.key("p$id")
+        v.class(if d.open == i.to_i32() { "plate is-open" } else { "plate" })
+        v.style_attr("--at:$i")
+        v.p { v =>
+            v.class("plate-head")
+            v.strong { v => v.text(who.name()) }
+            v.code { v => v.text("e#$id") }
+        }
+        v.p { v =>
+            v.class(if who.is_tool() { "plate-text plate-tool" } else { "plate-text" })
+            v.text(d.all[i].text)
+        }
+    }
+}
+
+/// The search field on the mouth of the shaft, and what it finds.
+priv fn mouth(s: State, mut v: web.View<Msg>) {
+    let d = s.dig
+    v.div { v =>
+        v.key("mouth")
+        v.class("recall-mouth")
+        v.form { v =>
+            v.class("recall-search")
+            v.role("search")
+            v.on_submit(.Sent)
+            kit.icon(mut v, .Search)
+            v.input { v =>
+                v.id("recall-query")
+                v.type_attr("text")
+                v.name_attr("q")
+                v.attr("autocomplete", "off")
+                v.attr("autocapitalize", "none")
+                v.attr("spellcheck", "false")
+                v.attr("enterkeyhint", "search")
+                v.attr("maxlength", "80")
+                v.aria_label("Search the history")
+                v.placeholder("Search the history")
+                v.value_prop(s.draft)
+                v.on_input(.Typed)
+            }
+        }
+        if d.open < 0 {
+            if words(d.query).is_empty() {
+                tries("Try", mut v)
+            } else {
+                found(d, mut v)
+            }
+        }
+    }
+}
+
+priv fn tries(label: str, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.key("try")
+        v.class("recall-try")
+        v.span { v => v.text(label) }
+        for i in 0..TRY.len() {
+            v.button { v =>
+                v.type_attr("button")
+                v.class("recall-word")
+                v.on_click(.Try(i.to_u32()))
+                v.text(TRY[i])
+            }
+        }
+    }
+}
+
+priv fn found(d: Dig, mut v: web.View<Msg>) {
+    let n = d.hits.len()
+    v.div { v =>
+        v.key("found")
+        v.id("recall-hits")
+        v.class("recall-hits")
+        if n == 0 {
+            v.p { v =>
+                v.class("recall-none")
+                v.role("status")
+                v.text("No matching entries found.")
+            }
+            v.p { v =>
+                v.class("recall-why")
+                v.text("Every word must be in the same entry.")
+            }
+            tries("These have matches", mut v)
+        } else {
+            let last = std.num.min(n, d.first + PAGE)
+            let from = d.first + 1
+            v.p { v =>
+                v.class("recall-count")
+                v.role("status")
+                v.text(if n == 1 { "1 match" } else if n <= PAGE { "$n matches, newest first" } else { "$from to $last of $n matches, newest first" })
+            }
+            v.ol { v =>
+                for k in d.first..last { hit(d, d.hits[k].to_u64(), mut v) }
+            }
+            if n > PAGE {
+                v.button { v =>
+                    v.type_attr("button")
+                    v.class("recall-word")
+                    v.on_click(.More)
+                    v.text(if last < n { "Older matches" } else { "Newest matches" })
+                }
+            }
+        }
+    }
+}
+
+priv fn hit(d: Dig, i: u64, mut v: web.View<Msg>) {
+    let id = d.all[i].id
+    v.li { v =>
+        v.key("h$id")
+        v.button { v =>
+            v.type_attr("button")
+            v.class("recall-hit")
+            v.on_click(.Fall(id))
+            v.span { v =>
+                v.class("recall-pill")
+                v.span { v => v.text("e#$id") }
+            }
+            v.strong { v => v.text(d.all[i].who.name()) }
+            v.span { v =>
+                v.class("recall-text")
+                marked(d.all[i].text, words(d.query), mut v)
+            }
+        }
+    }
+}
+
+/// The text, with the first place of each word marked.
+priv fn marked(text: str, ws: Vec<str>, mut v: web.View<Msg>) {
+    let low = lower(text)
+    let at: u64 = 0
+    while at < text.len() {
+        // The next match of any word.
+        let best = text.len()
+        let end = best
+        for w in ws {
+            let p = low.find_from(w, at) ?? continue
+            if p < best || (p == best && p + w.len() > end) {
+                best = p
+                end = p + w.len()
+            }
+        }
+        let plain: str = text[at..best].clone()
+        let word: str = text[best..end].clone()
+        if !plain.is_empty() { v.span { v => v.text(plain) } }
+        if !word.is_empty() { v.el("mark") { v => v.text(word) } }
+        at = std.num.max(end, at + 1)
+    }
+}
+
+/// How deep the visitor is, and the ways out.
+priv fn gauge(s: State, mut v: web.View<Msg>) {
+    let d = s.dig
+    let g = s.gauge
+    v.div { v =>
+        v.key("gauge")
+        v.class("recall-gauge")
+        v.button { v =>
+            v.type_attr("button")
+            v.class("recall-step")
+            v.aria_label("Newer entry")
+            v.aria("disabled", if d.open <= 0 { "true" } else { "false" })
+            v.on_click(.Newer)
+            kit.icon(mut v, .ArrowUp)
+        }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("recall-out")
+            v.on_click(.Surface)
+            v.code { v =>
+                if g >= 0 && g.to_u64() < d.all.len() {
+                    let id = d.all[g.to_u64()].id
+                    v.text("e#$id")
+                } else {
+                    v.text(if g < 0 { "now" } else { "/reset" })
+                }
+            }
+            v.span { v => v.text("Back to current context") }
+        }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("recall-step")
+            v.aria_label("Older entry")
+            v.aria("disabled", if d.open >= d.all.len().to_i32() { "true" } else { "false" })
+            v.on_click(.Older)
+            kit.icon(mut v, .ArrowDown)
+        }
+    }
+}

@@ -1,7 +1,136 @@
 namespace swarm
 
-test "the server's HTML has the heading" {
+priv fn play(mut s: State, mut cmds: web.Cmds<Msg>, ms: u32) {
+    let left = ms
+    while left > 0 {
+        let _ = host(mut s, web.HostEvent.decode(1, 901, "0,50,1,1440,900,0"), mut cmds)
+        left = left.saturating_sub(50)
+    }
+}
+
+/// The scene, on screen.
+priv fn seen(mut cmds: web.Cmds<Msg>) -> State {
+    let s = new("")
+    init(mut s, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "1,1"), mut cmds)
+    s
+}
+
+priv fn press(mut s: State, m: Msg, mut cmds: web.Cmds<Msg>) -> bool { on(mut s, m, web.Event.empty(), mut cmds) }
+
+priv fn html(s: State) -> str {
     let v = web.View.new<Msg>()
-    draw(new(""), mut v)
-    assert v.render_html(.Static).contains("<h2")
+    draw(s, mut v)
+    v.render_html(.Static)
+}
+
+test "the first session starts by itself, and only the first" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    play(mut s, mut cmds, 1000)
+    assert s.team.started() == 0
+    play(mut s, mut cmds, 60000)
+    assert s.team.started() == 1
+    assert s.team.merged()
+}
+
+test "one press starts one session, and more presses than jobs do nothing" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    for i in 0..JOBS {
+        assert press(mut s, .Next, mut cmds)
+        assert s.team.started() == i + 1
+    }
+    for _ in 0..20 { assert !press(mut s, .Next, mut cmds) }
+    assert html(s).contains("All 7 are started")
+}
+
+test "a leaf starts its session, then opens and closes it" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    assert press(mut s, .Leaf(4), mut cmds)
+    assert s.open == -1
+    assert press(mut s, .Leaf(4), mut cmds)
+    assert s.open == 4
+    assert html(s).contains("pocket/retry-failed-webhooks-a97d15")
+    assert press(mut s, .Leaf(4), mut cmds)
+    assert s.open == -1
+}
+
+test "a steer waits, lands, and comes back in the report" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    let _ = press(mut s, .Leaf(6), mut cmds)
+    assert !press(mut s, .Hint, mut cmds)
+    let _ = press(mut s, .Leaf(6), mut cmds)
+    assert press(mut s, .Hint, mut cmds)
+    assert html(s).contains("next pause")
+    let _ = on(mut s, .Typed, web.Event { kind: 2, value: "Thanks" }, mut cmds)
+    assert press(mut s, .Sent, mut cmds)
+    assert !press(mut s, .Sent, mut cmds)
+    play(mut s, mut cmds, 20000)
+    assert now(s, 6).contains("It is coral.")
+}
+
+test "while the server is down nothing starts and nothing moves" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    let _ = press(mut s, .Next, mut cmds)
+    s.tree.up = false
+    let p = s.team.all[0].progress()
+    play(mut s, mut cmds, 9000)
+    assert s.team.all[0].progress() == p
+    assert !press(mut s, .Next, mut cmds)
+    s.tree.up = true
+    play(mut s, mut cmds, 40000)
+    assert s.team.merged()
+}
+
+test "the whole story: 7 sessions, 1 question, accept, start over" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    for _ in 0..JOBS { let _ = press(mut s, .Next, mut cmds) }
+    play(mut s, mut cmds, 40000)
+    assert s.team.waiting() == 1
+    assert detail(s).contains("waits for you")
+    assert html(s).contains(COMMAND)
+    assert !press(mut s, .Accept, mut cmds)
+    assert press(mut s, .Deny(2), mut cmds)
+    assert !press(mut s, .Allow(2), mut cmds)
+    play(mut s, mut cmds, 20000)
+    assert count(s) == "All 7 reports are in."
+    assert press(mut s, .Accept, mut cmds)
+    assert count(s) == "All 7 accepted."
+    // A double press on "Accept" does not start over.
+    assert !press(mut s, .Again, mut cmds)
+    play(mut s, mut cmds, 1000)
+    assert press(mut s, .Again, mut cmds)
+    assert s.team.started() == 0
+}
+
+test "the layout becomes places in the canvas" {
+    let t = Tree.new()
+    t.place("100,50,800,700,swarm-gl\n110,50,13,5,ln-swarm-2\n110,750,13,5,ln-swarm-4\n300,200,18,18,swarm-node-2\n1,1,1,1,swarm-node-99")
+    assert t.w == 800.0
+    assert t.top == Spot { x: 10.0, y: 0.0 }
+    assert t.nodes[2] == Spot { x: 209.0, y: 159.0 }
+    assert t.vines[2].node == t.nodes[2]
+}
+
+test "a branch starts at the lead, passes its session, and ends at the lead" {
+    let a = Spot { x: 10.0, y: 0.0 }
+    let n = Spot { x: 300.0, y: 200.0 }
+    let b = Spot { x: 10.0, y: 700.0 }
+    assert vine_at(a, n, b, 0.0, 0.0) == a
+    assert vine_at(a, n, b, 0.0, 0.5) == n
+    assert vine_at(a, n, b, 0.0, 1.0) == b
+    // Back home, all of it is on the lead's line.
+    for i in 0..11 { assert std.f32.abs(vine_at(a, n, b, 1.0, i.to_f32() / 10.0).x - 10.0) < 0.01 }
+}
+
+test "the server's HTML has the heading, the button and the 7 sessions" {
+    let h = html(new(""))
+    assert h.contains("<h2")
+    assert h.contains("Start a linked session")
+    for i in 0..JOBS { assert h.contains(job(i).title) }
 }

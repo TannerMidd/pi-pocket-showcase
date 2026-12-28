@@ -1,0 +1,332 @@
+/// The simulated session, its history and the search, without any drawing. It follows Pi Pocket's rules for Total
+/// Recall (`docs/features.md`): a compaction leaves a summary in the context, and the history stays stored. A search
+/// covers this session only, never goes past `/reset`, and gives the newest matches first. Every word must match.
+namespace recall
+
+@derive(Copy, Eq, Show)
+pub enum Who {
+    You
+    Pi
+    Riley
+    Sam
+    /// What a tool gave back.
+    Read
+    Edit
+    Bash
+}
+
+pub fn Who.name(w: Who) -> str {
+    match w {
+        .You => "You",
+        .Pi => "Pi",
+        .Riley => "Riley",
+        .Sam => "Sam",
+        .Read => "read",
+        .Edit => "edit",
+        .Bash => "bash",
+    }
+}
+
+pub fn Who.is_tool(w: Who) -> bool { w == .Read || w == .Edit || w == .Bash }
+
+pub struct Entry {
+    /// The number that a citation has: `e#117`.
+    pub id: u32
+    pub who: Who
+    pub text: str
+}
+
+priv fn e(id: u32, who: Who, text: str) -> Entry { Entry { id, who, text: text.clone() } }
+
+/// `/reset` started a new context after this entry.
+pub const RESET: u32 = 41
+/// The entry that has the answer.
+pub const ANSWER: u32 = 117
+
+/// Everything that this session stored, newest first.
+pub fn stored() -> Vec<Entry> {
+    [
+        e(210, .Pi, "Done. The discount has its own line above the total."),
+        e(205, .You, "Show the discount on its own line in the cart."),
+        e(199, .Pi, "Coupon codes now work in lower case too."),
+        e(195, .Sam, "Can the coupon field take lower case?"),
+        e(188, .Pi, "All 3 tests pass. $$50 now ships free."),
+        e(184, .Bash, "node --test: 3 passed"),
+        e(181, .Edit, "src/shipping.js: return cents >= 5000;"),
+        e(176, .You, "Free shipping skips orders of exactly $$50. Fix it and run the tests."),
+        e(163, .Sam, "A customer with a $$50 order had to pay for shipping."),
+        e(152, .Read, "src/email.js: 48 lines"),
+        e(140, .Riley, "Keep the confirmation email short. Three lines at most."),
+        e(131, .Pi, "The email now has a line for shipping."),
+        e(126, .You, "The confirmation email needs the shipping cost."),
+        e(119, .Pi, "Understood. The shipping check gets that number."),
+        e(117, .Riley, "Use the subtotal after discounts, before tax."),
+        e(108, .Sam, "Which number counts for free shipping when there’s a coupon?"),
+        e(96, .Pi, "One test had an old price in it. I corrected the price."),
+        e(92, .Bash, "node --test: 2 passed, 1 failed"),
+        e(80, .Pi, "Then a gift card never changes the shipping cost."),
+        e(73, .Sam, "Gift cards are a payment, not a discount."),
+        e(61, .Pi, "Noted. The cutoff is in src/shipping.js."),
+        e(58, .You, "Free shipping starts at $$50."),
+        e(49, .Read, "src/cart.js: subtotal, discount, tax, total"),
+        e(44, .You, "New topic: the shipping rules of the shop."),
+        // Before `/reset`. Recall never gives these.
+        e(38, .Riley, "Old idea: count the total with tax for free shipping."),
+        e(12, .You, "Pick a discount code for the spring sale."),
+    ]
+}
+
+/// The history that recall can reach, newest first.
+pub fn history() -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    for x in stored() { if x.id > RESET { out.push(Entry { id: x.id, who: x.who, text: x.text.clone() }) } }
+    out
+}
+
+/// One point of the summary, with the entry that it cites.
+pub struct Point {
+    pub text: str
+    pub src: u32
+}
+
+pub fn summary() -> Vec<Point> {
+    [
+        Point { text: "$$50 free shipping threshold", src: 58 },
+        Point { text: "Orders of exactly $$50 fixed", src: 184 },
+        Point { text: "Discount has its own line", src: 210 },
+    ]
+}
+
+// ── Search ──────────────────────────────────────────────────────────────────
+
+pub fn lower(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        out.push_byte(if c >= 'A' && c <= 'Z' { c + 32 } else { c })
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// The words of a query, 8 at most.
+pub fn words(query: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for w in lower(query).split(" ") { if !w.trim().is_empty() && out.len() < 8 { out.push(w.trim().clone()) } }
+    out
+}
+
+/// The places in `history()` where every word matches, newest first.
+pub fn search(all: Vec<Entry>, query: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let ws = words(query)
+    if ws.is_empty() { return out }
+    for i in 0..all.len() {
+        let text = lower(all[i].text)
+        let ok = true
+        for w in ws { if !text.contains(w) { ok = false } }
+        if ok { out.push(i.to_u32()) }
+    }
+    out
+}
+
+// ── The dig ─────────────────────────────────────────────────────────────────
+
+@derive(Copy, Eq, Show)
+pub enum Phase {
+    /// Pi still has every word.
+    Whole
+    /// The history goes into a summary.
+    Packing
+    /// Only the summary is left in the context.
+    Packed
+}
+
+@derive(Copy, Eq, Show)
+pub enum Happened {
+    Packed
+    Asked
+    Lost
+    Landed
+    /// The line is back at the surface with what it found.
+    Returned
+}
+
+/// Matches on one page.
+pub const PAGE: u64 = 4
+
+pub struct Dig {
+    pub all: Vec<Entry>
+    pub phase: Phase
+    /// Time since the compaction.
+    pub since: f32
+    pub asked: bool
+    pub lost: bool
+    pub query: str
+    pub hits: Vec<u32>
+    /// The first match on this page.
+    pub first: u64
+    /// The place that the visitor fell to, or -1. `all.len()` is the floor: `/reset`.
+    pub open: i32
+    pub back: bool
+    /// The answer was read.
+    pub solved: bool
+    priv from: f32
+    priv to: f32
+    priv t: f32
+    priv len: f32
+    /// Time since the fall started.
+    priv trip: f32
+    /// A fall from the surface. A step to the next entry keeps the line where it is.
+    pub fresh: bool
+}
+
+/// The history sinks this far after the compaction.
+pub const SUNK: f32 = -1.5
+/// The way back of the line.
+priv const BACK_MS: f32 = 750.0
+priv const ASK_MS: f32 = 700.0
+priv const LOST_MS: f32 = 2000.0
+
+pub fn Dig.new() -> Dig {
+    Dig {
+        all: history(), phase: .Whole, since: 0.0, asked: false, lost: false, query: "", hits: [], first: 0, open: -1,
+        back: false, solved: false, from: 0.0, to: 0.0, t: 1.0, len: 1.0, trip: 0.0, fresh: true,
+    }
+}
+
+priv fn smooth(x: f32) -> f32 { x * x * x * (x * (x * 6.0 - 15.0) + 10.0) }
+
+/// The depth of the eye: 0 is the newest entry.
+pub fn Dig.depth(d: Dig) -> f32 { d.from + (d.to - d.from) * smooth(std.f32.clamp(d.t / d.len, 0.0, 1.0)) }
+
+/// Where the eye goes.
+pub fn Dig.goal(d: Dig) -> f32 { d.to }
+
+priv fn Dig.go(mut d: Dig, to: f32, len: f32) {
+    d.from = d.depth()
+    d.to = to
+    d.t = 0.0
+    d.len = len
+}
+
+/// How far the line is: 0 to 1 on the way down, 1 to 2 on the way back.
+pub fn Dig.lit(d: Dig) -> f32 {
+    if d.open < 0 { return 0.0 }
+    if !d.fresh { return 2.0 }
+    if d.trip < d.len { return smooth(std.f32.clamp(d.trip / d.len * 1.08, 0.0, 1.0)) }
+    1.0 + std.f32.clamp((d.trip - d.len) / BACK_MS, 0.0, 1.0)
+}
+
+pub fn Dig.landed(d: Dig) -> bool { d.open >= 0 && d.t >= d.len }
+
+pub fn Dig.compact(mut d: Dig) -> bool {
+    if d.phase != .Whole { return false }
+    d.phase = .Packing
+    d.go(d.all.len().to_f32() - 1.0, 1700.0)
+    true
+}
+
+/// A search. It brings the visitor back to the surface.
+pub fn Dig.find(mut d: Dig, query: str) -> bool {
+    if d.phase != .Packed { return false }
+    d.query = query.clone()
+    d.hits = search(d.all, query)
+    d.first = 0
+    d.asked = true
+    d.lost = true
+    if d.open >= 0 { d.surface() }
+    true
+}
+
+/// Older matches, or the newest ones again after the last page.
+pub fn Dig.more(mut d: Dig) -> bool {
+    if d.hits.len() <= PAGE { return false }
+    d.first = if d.first + PAGE < d.hits.len() { d.first + PAGE } else { 0 }
+    true
+}
+
+pub fn Dig.surface(mut d: Dig) {
+    d.open = -1
+    d.back = false
+    d.trip = 0.0
+    d.go(SUNK, 700.0)
+}
+
+/// Falls to the entry with this number.
+pub fn Dig.fall(mut d: Dig, id: u32) -> bool {
+    if d.phase != .Packed { return false }
+    for i in 0..d.all.len() {
+        if d.all[i].id == id {
+            if d.open == i.to_i32() { return false }
+            d.asked = true
+            d.lost = true
+            let far = std.f32.abs(i.to_f32() - d.depth())
+            d.open = i.to_i32()
+            d.back = false
+            d.trip = 0.0
+            d.fresh = true
+            d.go(i.to_f32(), std.f32.clamp(700.0 + far * 70.0, 800.0, 2100.0))
+            return true
+        }
+    }
+    false
+}
+
+/// One entry older or newer.
+pub fn Dig.nudge(mut d: Dig, older: bool) -> bool {
+    if d.open < 0 || !d.landed() { return false }
+    let to = if older { d.open + 1 } else { d.open - 1 }
+    if to < 0 || to > d.all.len().to_i32() { return false }
+    d.open = to
+    d.fresh = false
+    d.back = false
+    d.trip = 0.0
+    d.go(to.to_f32(), 420.0)
+    true
+}
+
+/// The number of the open entry, or 0.
+pub fn Dig.open_id(d: Dig) -> u32 {
+    if d.open >= 0 && d.open.to_u64() < d.all.len() { d.all[d.open.to_u64()].id } else { 0 }
+}
+
+pub fn Dig.moving(d: Dig) -> bool { d.t < d.len || (d.open >= 0 && !d.back) }
+
+/// Lets `ms` pass.
+pub fn Dig.step(mut d: Dig, ms: f32) -> Vec<Happened> {
+    let out: Vec<Happened> = []
+    let was = d.t < d.len
+    if was { d.t = std.f32.min(d.t + ms, d.len) }
+    if d.phase == .Packing {
+        if d.t >= d.len {
+            d.phase = .Packed
+            d.since = 0.0
+            d.go(SUNK, 1300.0)
+            out.push(.Packed)
+        }
+        return out
+    }
+    if d.phase != .Packed { return out }
+    d.since += ms
+    if !d.asked && d.since >= ASK_MS {
+        d.asked = true
+        out.push(.Asked)
+    }
+    if !d.lost && d.since >= LOST_MS {
+        d.lost = true
+        out.push(.Lost)
+    }
+    if d.open >= 0 && !d.back {
+        d.trip += ms
+        if was && d.t >= d.len { out.push(.Landed) }
+        if d.trip >= d.len + (if d.fresh { BACK_MS } else { 0.0 }) {
+            d.back = true
+            if d.open_id() == ANSWER { d.solved = true }
+            out.push(.Returned)
+        }
+    }
+    out
+}
+
+/// The question, in whole dollars: a cart, a coupon, and the threshold.
+pub fn ships_free(cart: i64, coupon: i64) -> bool { cart - coupon >= 50 }
