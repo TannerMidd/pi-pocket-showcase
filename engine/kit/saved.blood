@@ -1,0 +1,69 @@
+/// The run that `kill` keeps in the browser's storage, and that other scenes can read. The only definition of the key
+/// and of the format: `1|kills|rows|todo`. A row is the letter of its step, the letter of its state, and its starts.
+namespace kit
+
+pub const RUN_KEY: str = "pi-pocket-showcase.run"
+
+@derive(Copy, Eq, Show)
+pub enum RowState {
+    /// The step was recorded, and has not ended.
+    Open
+    Saved
+    /// A crash cut it off, and it never runs again.
+    Cut
+}
+
+@derive(Copy, Eq, Show)
+pub struct SavedRow {
+    pub step: u8
+    pub state: RowState
+    pub starts: u32
+}
+
+pub struct SavedRun {
+    pub kills: u32
+    pub rows: Vec<SavedRow>
+    /// The letters of the steps that come next.
+    pub todo: str
+}
+
+pub fn SavedRun.encode(r: SavedRun) -> str {
+    let out = std.bytes.Bytes.new()
+    let k = r.kills
+    out.push_str("1|$k|")
+    for w in r.rows {
+        out.push_byte(w.step)
+        out.push_byte(match w.state { .Open => 'o', .Saved => 's', .Cut => 'c' })
+        let n = w.starts
+        out.push_str("$n,")
+    }
+    out.push_byte('|')
+    out.push_str(r.todo)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// `.None` if the text is empty, old or broken. What the letters of the steps mean is the business of `kill`.
+pub fn SavedRun.decode(raw: str) -> Option<SavedRun> {
+    let p = raw.split("|")
+    if p.len() != 4 || p[0] != "1" { return .None }
+    let kills = std.num.parse_u64(p[1]) ?? return .None
+    if kills > 1000000 { return .None }
+    let rows: Vec<SavedRow> = []
+    for part in p[2].split(",") {
+        if part.is_empty() { continue }
+        if part.len() < 3 { return .None }
+        let c = part.byte(1)
+        let state: RowState = if c == 'o' { .Open } else if c == 's' { .Saved } else if c == 'c' { .Cut } else { return .None }
+        let n: view str = part[2..part.len()]
+        let starts = std.num.parse_u64(n) ?? return .None
+        rows.push(SavedRow { step: part.byte(0), state, starts: starts.to_u32() })
+    }
+    if rows.is_empty() { return .None }
+    .Some(SavedRun { kills: kills.to_u32(), rows: move rows, todo: p[3].clone() })
+}
+
+/// Whether the run got to its end.
+pub fn SavedRun.finished(r: SavedRun) -> bool {
+    for w in r.rows { if w.state == .Open { return false } }
+    r.todo.is_empty()
+}

@@ -7,15 +7,7 @@ priv const DESCRIPTION: str =
     "Pi Pocket runs the Pi coding agent on your own computer and saves every step. Play with it here: kill the server mid-run, and the run continues."
 
 /// The scenes on the page, in order. A scene that is not here has no section and no island: add it when it is finished.
-priv fn finished() -> Vec<kit.Scene> { [.Hero, .Kill, .Gate, .Swarm, .Crew, .Recall, .Themes, .Finale] }
-
-/// The words before the finale while some scenes are still missing. They stay left of the line.
-priv const SOON: str = "More scenes are on the way."
-priv const SOON_CSS: str = r#"
-.soon { position: relative; padding: 24px var(--gutter); color: var(--muted); }
-.soon .wrap { text-wrap: balance; }
-.soon span { display: block; max-width: 8.5em; }
-"#
+priv fn finished() -> Vec<kit.Scene> { [.Hero, .Kill, .Gate, .Swarm, .Crew, .Recall, .Themes, .More, .Finale] }
 
 priv fn spec(id: str, src: str, trigger: web.IslandTrigger) -> web.IslandSpec {
     web.IslandSpec { name: id.clone(), src: src.clone(), trigger, resume: true }
@@ -56,16 +48,6 @@ priv fn section(mut v: web.View<web.NoMsg>, scene: kit.Scene, src: str) {
     }
 }
 
-priv fn soon(mut v: web.View<web.NoMsg>) {
-    v.div { v =>
-        v.class("soon")
-        v.p { v =>
-            v.class("wrap")
-            v.span { v => v.text(SOON) }
-        }
-    }
-}
-
 priv fn css(geist: str, mono: str) -> str {
     let c = kit.Css.new()
     c.add(kit.fonts_css(geist, mono))
@@ -73,7 +55,6 @@ priv fn css(geist: str, mono: str) -> str {
     c.add(line.css())
     let scenes = finished()
     for scene in scenes { c.add(scene_css(scene)) }
-    if scenes.len() < kit.SCENE_COUNT { c.add(SOON_CSS) }
     c.finish()
 }
 
@@ -105,10 +86,7 @@ priv fn build() -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoErro
         v.class("page")
         v.island_of<web.NoMsg, line.State, line.Msg>(spec("line", line_wasm, .Load), line.new, line.draw)
         v.main_el { v =>
-            for i in 0..scenes.len() {
-                if scenes[i] == .Finale && scenes.len() < kit.SCENE_COUNT { soon(mut v) }
-                section(mut v, scenes[i], urls[i])
-            }
+            for i in 0..scenes.len() { section(mut v, scenes[i], urls[i]) }
         }
     }
 

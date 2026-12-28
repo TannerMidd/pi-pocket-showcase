@@ -21,7 +21,6 @@ pub struct State {
     pub past: Option<Past>
 }
 
-priv const KEY: str = "pi-pocket-showcase.run"
 priv const REQ_PAST: u32 = 20
 
 pub fn new(_init: str) -> State {
@@ -31,7 +30,7 @@ pub fn new(_init: str) -> State {
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
     // The clock runs when the command is on screen, not when the edge of the scene is.
     s.tick.start(mut cmds, "#fi-cmd")
-    cmds.storage_get(REQ_PAST, KEY)
+    cmds.storage_get(REQ_PAST, kit.RUN_KEY)
     follow(mut cmds)
 }
 
@@ -81,7 +80,7 @@ pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
         }
         .View => {
             // The visitor may have been in scene 2 again since the last time.
-            if s.tick.on_screen() { cmds.storage_get(REQ_PAST, KEY) }
+            if s.tick.on_screen() { cmds.storage_get(REQ_PAST, kit.RUN_KEY) }
             return false
         }
         .Other => {}

@@ -5,7 +5,7 @@ pub fn css() -> str { "$FRAME_CSS$STAGE_CSS$STAGE_TWO_CSS$WIDE_CSS" }
 priv const FRAME_CSS: str = r#"
 .mo-grid { display: grid; gap: 22px; grid-template: "head" "say" "stage" "list" / minmax(0, 1fr); }
 .mo-head { position: relative; grid-area: head; }
-.mo-stage { position: relative; grid-area: stage; height: 424px; transition: filter .5s; }
+.mo-stage { position: relative; grid-area: stage; height: 424px; scroll-margin-top: 10px; transition: filter .5s; }
 .mo-stage.is-off { filter: grayscale(1) brightness(.6); }
 .mo-say { position: relative; grid-area: say; min-height: 212px; }
 .mo-say-in { animation: rise .4s var(--out) both; }

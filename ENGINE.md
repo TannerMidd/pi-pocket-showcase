@@ -187,6 +187,16 @@ last theme, server state and line states also reach a scene that loads later.
 - `kit.server_set(mut cmds, false, .Kill)`: the whole page goes dead, from this scene outward. Whoever calls it must also
   bring the server back.
 
+### The saved run
+
+`kit.RUN_KEY` and `kit.SavedRun` are the only definition of the run that `kill` saves in the browser. `finale` reads the
+same one.
+
+### The page list
+
+`finished()` in `site/main.blood` lists the scenes on the page. A scene that is not in the list has no section and no
+island, and the line goes past it without a gap.
+
 ### Themes and CSS
 
 Write CSS in `css.blood` as one raw string. Use only the color variables: `--desk` (page), `--bg` (screen), `--card`,

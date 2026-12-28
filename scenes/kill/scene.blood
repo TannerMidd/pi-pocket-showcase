@@ -22,7 +22,6 @@ pub struct State {
     pub life: u32
 }
 
-priv const KEY: str = "pi-pocket-showcase.run"
 priv const PROBE: str = "pi-pocket-showcase.probe"
 
 priv const REQ_PROBE: u32 = 10
@@ -40,13 +39,13 @@ pub fn new(_init: str) -> State {
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
     cmds.storage_set(PROBE, "1")
     cmds.storage_get(REQ_PROBE, PROBE)
-    cmds.storage_get(REQ_LOAD, KEY)
+    cmds.storage_get(REQ_LOAD, kit.RUN_KEY)
     s.tick.start(mut cmds, "#kill")
 }
 
 priv fn life_id(s: State) -> u32 { REQ_LIFE + (s.life % 400) * 2 }
 
-priv fn save(s: State, mut cmds: web.Cmds<Msg>) { cmds.storage_set(KEY, s.run.encode()) }
+priv fn save(s: State, mut cmds: web.Cmds<Msg>) { cmds.storage_set(kit.RUN_KEY, s.run.encode()) }
 
 /// Tells the line what this scene does now.
 priv fn tell(s: State, mut cmds: web.Cmds<Msg>) {

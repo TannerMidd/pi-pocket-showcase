@@ -45,6 +45,7 @@ pub struct State {
 priv const REQ_COARSE: u32 = 10
 priv const REQ_KEYS: u32 = 11
 priv const REQ_LIST: u32 = 12
+priv const REQ_STAGE: u32 = 13
 
 /// The height of a row in the list. `css.blood` has the same number.
 pub const ROW: f32 = 56.0
@@ -154,6 +155,8 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
             take(mut s)
             choose(mut s, i.to_u64(), mut cmds)
             if !s.coarse { cmds.focus_sel_no_scroll("#mo-input") }
+            // On a phone the stage is above the list, and can be out of sight. Only a tap moves the page, never typing.
+            cmds.measure(REQ_STAGE, "#mo-stage")
             true
         }
         .Reply(yes) => {
@@ -235,6 +238,10 @@ pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
     }
     match ev {
         .Measure(id, r) => {
+            if id == REQ_STAGE {
+                if r.height > 0.0 && r.top < -8.0 { cmds.scroll_to_sel("#mo-stage", !s.tick.calm()) }
+                return false
+            }
             if id != REQ_LIST || r.height <= 0.0 { return false }
             let h = r.height.to_f32()
             if std.f32.abs(h - s.height) < 1.0 { return false }

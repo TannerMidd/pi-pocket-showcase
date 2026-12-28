@@ -67,16 +67,11 @@ pub struct Past {
     pub finished: bool
 }
 
-/// Reads the format of `kill.Run.encode`: `1|kills|rows|todo`. `.None` for anything else, and for 0 kills.
+/// `.None` when nothing is saved, and when the visitor has not killed the server.
 pub fn past(raw: str) -> Option<Past> {
-    let p = raw.split("|")
-    if p.len() != 4 || p[0] != "1" { return .None }
-    let kills = std.num.parse_u64(p[1]) ?? return .None
-    if kills == 0 || kills > 1000000 { return .None }
-    let open = false
-    // A row is a step, its state, and how often it started. `o` is a step that still runs.
-    for r in p[2].split(",") { if r.len() >= 2 && r.byte(1) == 'o' { open = true } }
-    .Some(Past { kills: kills.to_u32(), finished: p[3].is_empty() && !open && !p[2].is_empty() })
+    let .Some(r) = kit.SavedRun.decode(raw) else { return .None }
+    if r.kills == 0 { return .None }
+    .Some(Past { kills: r.kills, finished: r.finished() })
 }
 
 pub fn Past.words(p: Past) -> str {

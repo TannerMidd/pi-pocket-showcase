@@ -153,20 +153,11 @@ pub fn Step.live(s: Step) -> str {
     }
 }
 
-@derive(Copy, Eq, Show)
-pub enum RowState {
-    /// Recorded and started, not ended.
-    Open
-    Saved
-    /// Cut off by a restart and closed.
-    Cut
-}
-
 /// One row of the ledger.
 @derive(Copy, Eq, Show)
 pub struct Row {
     pub step: Step
-    pub state: RowState
+    pub state: kit.RowState
     /// How many times it was started.
     pub starts: u32
 }
@@ -311,44 +302,32 @@ priv const KEEP: u64 = 40
 
 /// `1|kills|rows|todo`. A row is its step, its state (`o`, `s`, `c`) and its starts.
 pub fn Run.encode(r: Run) -> str {
-    let out = std.bytes.Bytes.new()
-    let k = r.kills
-    out.push_str("1|$k|")
+    let rows: Vec<kit.SavedRow> = []
     let from = if r.rows.len() > KEEP { r.rows.len() - KEEP } else { 0 }
     for i in from..r.rows.len() {
         let w = r.rows[i]
-        out.push_byte(w.step.code())
-        out.push_byte(match w.state { .Open => 'o', .Saved => 's', .Cut => 'c' })
-        let n = w.starts
-        out.push_str("$n,")
+        rows.push(kit.SavedRow { step: w.step.code(), state: w.state, starts: w.starts })
     }
-    out.push_byte('|')
-    for s in r.todo { out.push_byte(s.code()) }
-    std.text.from_utf8_lossy(out.view_of())
+    let todo = std.bytes.Bytes.new()
+    for s in r.todo { todo.push_byte(s.code()) }
+    kit.SavedRun { kills: r.kills, rows: move rows, todo: std.text.from_utf8_lossy(todo.view_of()) }.encode()
 }
 
 /// Reads a saved run, as a new process does after a crash. `.None` if it is not one of ours.
 pub fn Run.decode(raw: str) -> Option<Run> {
-    let p = raw.split("|")
-    if p.len() != 4 || p[0] != "1" { return .None }
+    let .Some(saved) = kit.SavedRun.decode(raw) else { return .None }
     let r = Run.new()
-    r.kills = (std.num.parse_u64(p[1]) ?? return .None).to_u32()
+    r.kills = saved.kills
     r.rows.clear()
     r.todo.clear()
-    for part in p[2].split(",") {
-        if part.is_empty() { continue }
-        if part.len() < 3 { return .None }
-        let .Some(step) = Step.from_code(part.byte(0)) else { return .None }
-        let c = part.byte(1)
-        let state: RowState = if c == 'o' { .Open } else if c == 's' { .Saved } else if c == 'c' { .Cut } else { return .None }
-        let n: view str = part[2..part.len()]
-        r.rows.push(Row { step, state, starts: (std.num.parse_u64(n) ?? return .None).to_u32() })
+    for w in saved.rows {
+        let .Some(step) = Step.from_code(w.step) else { return .None }
+        r.rows.push(Row { step, state: w.state, starts: w.starts })
     }
-    for i in 0..p[3].len() {
-        let .Some(step) = Step.from_code(p[3].byte(i)) else { return .None }
+    for i in 0..saved.todo.len() {
+        let .Some(step) = Step.from_code(saved.todo.byte(i)) else { return .None }
         r.todo.push(step)
     }
-    if r.rows.is_empty() { return .None }
     if r.open() is .None {
         if !r.todo.is_empty() { return .None }
         r.phase = .Done

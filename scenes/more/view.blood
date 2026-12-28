@@ -13,6 +13,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             }
             say(s, mut v)
             v.div { v =>
+                v.id("mo-stage")
                 v.class(if s.up { "mo-stage" } else { "mo-stage is-off" })
                 v.role("group")
                 let name = s.play.f.name()

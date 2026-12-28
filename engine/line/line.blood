@@ -349,6 +349,38 @@ priv fn color(mut g: web.GpuBuf, name: str, c: u32) {
     g.uniform_3f(name, r, gr, b)
 }
 
+/// The state of the line at one sample of the path.
+@derive(Copy)
+priv struct Look {
+    s: f32
+    spread: f32
+    alive: f32
+    work: f32
+    wait: f32
+    fork: f32
+    flash: f32
+}
+
+priv fn look_at(s: State, i: u64) -> Look {
+    let p = s.path[i]
+    let f = s.fx[p.scene.to_u64()]
+    // The end of a scene takes the state of the next one, so that nothing jumps where they meet.
+    let next = s.fx[p.next.to_u64()]
+    let k = std.f32.smoothstep(0.86, 1.0, p.u)
+    let (server, flash) = s.front.at(p.s)
+    // Branches open after the first anchor and close before the last one.
+    let open = std.f32.smoothstep(0.02, 0.3, p.u) * (1.0 - std.f32.smoothstep(0.72, 0.98, p.u))
+    Look {
+        s: p.s,
+        spread: p.spread,
+        alive: (f.alive_at(p.u) * (1.0 - k) + next.alive * k) * server,
+        work: f.work + (next.work - f.work) * k,
+        wait: f.wait * std.f32.smoothstep(0.0, 0.12, p.u) * (1.0 - std.f32.smoothstep(0.98, 1.0, p.u)),
+        fork: f.fork * open,
+        flash,
+    }
+}
+
 priv fn paint(mut s: State, sized: bool, mut cmds: web.Cmds<Msg>) {
     let ch = std.f32.ceil(s.h * (1.0 + 2.0 * MARGIN))
     let g = web.GpuBuf.new()
@@ -364,6 +396,7 @@ priv fn paint(mut s: State, sized: bool, mut cmds: web.Cmds<Msg>) {
         g.bind_attrib(VBO, 2, 4, stride, 16)
         g.bind_attrib(VBO, 3, 4, stride, 32)
         g.bind_attrib(VBO, 4, 3, stride, 48)
+        g.bind_attrib(VBO, 5, 3, stride, 60)
         g.set_blend(web.GPU_BLEND_PREMUL)
     }
     if sized {
@@ -391,15 +424,11 @@ priv fn paint(mut s: State, sized: bool, mut cmds: web.Cmds<Msg>) {
         for i in first..first + count {
             let p = s.path[i]
             let f = s.fx[p.scene.to_u64()]
-            // The end of a scene takes the state of the next one, so that nothing jumps where they meet.
-            let next = s.fx[p.next.to_u64()]
-            let k = std.f32.smoothstep(0.86, 1.0, p.u)
-            let (server, flash) = s.front.at(p.s)
-            let alive = (f.alive_at(p.u) * (1.0 - k) + next.alive * k) * server
-            let work = f.work + (next.work - f.work) * k
-            // Branches open after the first anchor and close before the last one.
-            let open = std.f32.smoothstep(0.02, 0.3, p.u) * (1.0 - std.f32.smoothstep(0.72, 0.98, p.u))
-            let wait = f.wait * std.f32.smoothstep(0.0, 0.12, p.u) * (1.0 - std.f32.smoothstep(0.98, 1.0, p.u))
+            let v = look_at(s, i)
+            // How the shape changes along the line, so that a steep strand is as thick as a straight one.
+            let back = look_at(s, if i == 0 { 0 } else { i - 1 })
+            let ahead = look_at(s, if i + 1 < s.path.len() { i + 1 } else { i })
+            let run = std.f32.max(ahead.s - back.s, 1.0)
             for side in 0..2 {
                 put(mut buf, p.x)
                 put(mut buf, p.y)
@@ -409,13 +438,16 @@ priv fn paint(mut s: State, sized: bool, mut cmds: web.Cmds<Msg>) {
                 put(mut buf, p.spread)
                 put(mut buf, p.amp)
                 put(mut buf, if side == 0 { -1.0 } else { 1.0 })
-                put(mut buf, alive)
-                put(mut buf, work)
-                put(mut buf, wait)
-                put(mut buf, f.fork * open)
+                put(mut buf, v.alive)
+                put(mut buf, v.work)
+                put(mut buf, v.wait)
+                put(mut buf, v.fork)
                 put(mut buf, f.branches)
-                put(mut buf, flash)
+                put(mut buf, v.flash)
                 put(mut buf, p.room)
+                put(mut buf, (ahead.spread - back.spread) / run)
+                put(mut buf, (ahead.fork - back.fork) / run)
+                put(mut buf, (ahead.alive - back.alive) / run)
             }
         }
         g.update_buffer(VBO, 0, buf.view_of())
@@ -433,6 +465,7 @@ priv fn uniforms(s: State, ch: f32, mut g: web.GpuBuf) {
     g.uniform_4f("u_view", 0.0, s.top, s.w, ch)
     g.uniform_1f("u_time", s.time)
     g.uniform_1f("u_rush", s.rush)
+    g.uniform_1f("u_end", if s.path.is_empty() { 0.0 } else { s.path[s.path.len() - 1].s })
     g.uniform_4f("u_ptr", s.ptr_x, s.ptr_y + s.scroll, s.ptr, 0.0)
     g.uniform_4f("u_pluck", s.pluck_x, s.pluck_y, s.pluck_t, s.pluck)
     color(mut g, "u_accent", kit.mix(a.accent, b.accent, k))
