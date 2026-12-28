@@ -38,7 +38,7 @@ priv fn lead(s: State, mut v: web.View<Msg>) {
         kit.title(mut v, .Swarm, "Split the run.")
         v.p { v =>
             v.class("lead")
-            v.text("Pi can hand work to linked sessions and give each one its own git worktree. Open any of them and steer it. When it ends, its report comes back by itself.")
+            v.text("Pi can hand work to linked sessions and give each one its own git worktree. Open one and steer it. When it ends, its report comes back by itself.")
         }
         v.div { v =>
             v.class("swarm-goal")
@@ -221,13 +221,19 @@ pub fn count(s: State) -> str {
     if n == 0 { return "One run, for now." }
     if s.team.accepted() { return if n == 1 { "Accepted." } else { "All $n accepted." } }
     if s.team.merged() { return if n == 1 { "The report is in." } else { "All $n reports are in." } }
+    if r == 0 && s.team.waiting() > 0 {
+        let w = s.team.working()
+        return if w == 0 { "1 session waits." } else { "$w at work, 1 waits." }
+    }
     if r == 0 { return if n == 1 { "1 session at work." } else { "$n sessions at work." } }
     "$r of $n reports in."
 }
 
 pub fn detail(s: State) -> str {
     if s.team.started() == 0 { return "Start a session, and the line forks." }
-    if s.team.waiting() > 0 { return "1 session waits for you. The others go on." }
+    if s.team.waiting() > 0 {
+        return if s.team.working() > 0 { "One session waits for you. The others go on." } else { "One session waits for you. Allow its command, or deny it." }
+    }
     if s.team.accepted() { return "The sessions stay in the list, and the branches stay in git. A clean worktree goes after 2 hours without activity." }
     if s.team.merged() { return "One run again. Send a session another message, or accept the work." }
     if s.team.reported() == 0 { return "Open one to see its worktree and steer it." }

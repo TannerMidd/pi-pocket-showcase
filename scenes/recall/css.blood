@@ -97,6 +97,11 @@ pub fn css() -> str {
 .ln-recall-4 { left: calc(100% + 8px); top: 100%; width: 13px; height: 4px; }
 .ln-recall-5 { left: 50%; top: 100%; width: 26px; height: 8px; }
 
+@media (max-width: 699px) {
+  /* Deeper entries keep to 1 line, so that they do not cover each other. */
+  .plate:not(.is-open):not(:first-child) .plate-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  .is-open + .plate:not(.is-open) .plate-text { -webkit-line-clamp: 2; }
+}
 @media (min-width: 700px) {
   .recall-top, .recall-top.is-packed { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); min-height: 264px; }
 }
