@@ -169,3 +169,14 @@ test "10 minutes with another driver end no worse" {
     assert landed > 15
     assert r.driver == .Some(.Jonas)
 }
+
+test "who loses the right to send stops writing to Pi" {
+    let r = Room.new()
+    for _ in 0..200 {
+        if r.person(.Jonas).typing == .Pi { break }
+        let _ = r.step(50.0)
+    }
+    assert r.person(.Jonas).typing == .Pi
+    assert r.take(.You)
+    assert r.person(.Jonas).typing == .Nowhere
+}

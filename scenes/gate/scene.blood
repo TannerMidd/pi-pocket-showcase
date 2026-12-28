@@ -43,6 +43,8 @@ pub struct State {
     /// Pulses that still leave after a yes, and the time to the next one.
     pub surge: u32
     pub surge_in: f32
+    /// The visitor has answered once, so the other role is on offer.
+    pub offered: bool
 }
 
 /// Let go past this, and the card is answered.
@@ -61,7 +63,7 @@ pub fn new(_init: str) -> State {
     State {
         tick: kit.Ticker.new(), job: Job.new(false),
         held: false, caught: false, grab_x: 0.0, drag: 0.0, gone: .None,
-        line: .Waiting(STOP), swing: 0.0, surge: 0, surge_in: 0.0,
+        line: .Waiting(STOP), swing: 0.0, surge: 0, surge_in: 0.0, offered: false,
     }
 }
 
@@ -94,6 +96,7 @@ priv fn answer(mut s: State, allow: bool, who: Who, mut cmds: web.Cmds<Msg>) -> 
     let was = around(s)
     let from = s.drag
     if !s.job.decide(allow, who) { return false }
+    s.offered = true
     fly(mut s, c, allow, from)
     after(mut s, allow, was, mut cmds)
     // The buttons are gone. The place where the next question comes takes the focus.

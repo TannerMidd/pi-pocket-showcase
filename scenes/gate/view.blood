@@ -252,7 +252,7 @@ priv fn side(s: State, mut v: web.View<Msg>) {
                     v.text("Run it again")
                 }
             }
-            if s.job.yes + s.job.no > 0 || s.job.guest {
+            if s.offered {
                 kit.button(mut v, .Quiet, .Swap) { v =>
                     kit.icon(mut v, .People)
                     v.text(if s.job.guest { "Be the owner again" } else { "Try it as a guest" })

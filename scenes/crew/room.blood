@@ -361,7 +361,7 @@ pub fn Room.set_steers(mut r: Room, w: Who, on: bool) -> bool {
         }
     }
     if !on { r.inbox.retain({ m => m.who != w }) }
-    r.note(.Mia, true, if on { "made you a person who can steer" } else { "made you view only" })
+    r.note(.Mia, true, if on { "lets you steer again" } else { "made you view only" })
     true
 }
 
@@ -373,6 +373,7 @@ pub fn Room.take(mut r: Room, w: Who) -> bool {
     r.asks.clear()
     r.wheel_in = 4200.0
     r.note(w, true, "turned on take turns")
+    r.hush()
     true
 }
 
@@ -402,6 +403,7 @@ pub fn Room.hand(mut r: Room, from: Who, to: Who) -> bool {
     r.wheel_in = 5200.0
     let name = if to == .You { "you" } else { to.label() }
     r.note(from, true, "handed the wheel to $name")
+    r.hush()
     true
 }
 
@@ -435,6 +437,15 @@ priv fn Room.wheel(mut r: Room, ms: f32) -> Event {
 
 priv fn Room.set_typing(mut r: Room, w: Who, p: Place) {
     for q in mut r.people { q.typing = if q.who == w { p } else { .Nowhere } }
+}
+
+/// Who may no longer send to Pi stops writing to it.
+priv fn Room.hush(mut r: Room) {
+    if r.typed is .Some(c) && c is .ToPi(w, _, _) && !r.may_send(w) {
+        r.typed = .None
+        r.set_typing(w, .Nowhere)
+        r.next_in = 2500.0
+    }
 }
 
 /// Their script. After the first parts it goes around.
@@ -528,7 +539,7 @@ pub const DRAFTS: [str; 4] = [
 ]
 
 pub const SIDE_DRAFTS: [str; 3] = [
-    "Who takes the release?",
+    "Who ships it?",
     "Coffee after this one?",
     "Nice, the four of us.",
 ]

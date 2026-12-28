@@ -22,7 +22,7 @@ pub fn css() -> str {
 .who-mia { --tone: var(--link); }
 .who-jonas { --tone: var(--plum); }
 .crew-face { position: relative; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: color-mix(in srgb, var(--tone) 24%, var(--desk)); box-shadow: 0 0 0 2.5px var(--tone), 0 0 0 8px var(--desk); color: var(--bright); font-size: 1.5rem; font-weight: 640; transition: transform .5s var(--out), box-shadow .4s, background .4s; }
-.crew-name { position: relative; display: grid; justify-items: center; padding: 1px 7px 3px; background: var(--desk); border-radius: var(--r-1); line-height: 1.25; white-space: nowrap; }
+.crew-name { position: relative; display: grid; justify-items: center; padding: 1px 7px 3px; background: var(--desk); box-shadow: 0 0 7px 2px var(--desk); border-radius: 9px; line-height: 1.25; white-space: nowrap; }
 .crew-name strong { font-weight: 620; color: var(--bright); }
 .crew-name span { font-size: .8rem; color: var(--muted); }
 .is-driver .crew-face { transform: scale(1.22); background: var(--tone); color: var(--desk); box-shadow: 0 0 0 2.5px var(--tone), 0 0 0 7px var(--desk), 0 0 60px 4px color-mix(in srgb, var(--tone) 60%, transparent); }
@@ -36,6 +36,7 @@ pub fn css() -> str {
 .is-viewer .crew-name { padding: 0 2px; font-size: .8rem; }
 .is-viewer .crew-name span { font-size: .72rem; }
 .crew-dots { position: absolute; left: 68%; top: -9px; display: flex; gap: 3px; padding: 7px 8px; border-radius: 11px 11px 11px 2px; background: var(--raised); }
+.is-viewer .crew-dots { left: auto; right: 74%; border-radius: 11px 11px 2px 11px; }
 .crew-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--bright); animation: throb .5s ease-in-out infinite alternate; }
 .crew-dots i:nth-child(2) { animation-delay: .16s; } .crew-dots i:nth-child(3) { animation-delay: .32s; }
 
@@ -75,7 +76,8 @@ pub fn css() -> str {
 .crew-hint.is-told { color: var(--ok); }
 .crew-wheel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 7px 7px 7px 11px; border-radius: var(--r-1); background: var(--card); outline: 0; animation: rise .4s var(--out) both; }
 .crew-wheel.is-mine { background: var(--mine); }
-.crew-wheel p { flex: 1 0 100%; font-weight: 560; font-size: .95em; color: var(--bright); }
+.crew-wheel.is-mine p { flex-basis: 100%; }
+.crew-wheel p { flex: 1 1 7em; font-weight: 560; font-size: .95em; color: var(--bright); }
 .crew-small { min-height: 36px; padding: 0 12px; border-radius: 6px; font-size: .93em; font-weight: 580; color: var(--bright); }
 .crew-small:hover { background: var(--raised); }
 .crew-small.is-main { background: var(--raised); }
@@ -94,6 +96,7 @@ pub fn css() -> str {
 .crew-note.is-mine { justify-self: end; }
 .crew-note.is-mine p { border-radius: 14px 14px 4px 14px; background: var(--mine); }
 .crew-event { font-size: .84em; color: var(--muted); text-align: center; animation: rise .4s var(--out) both; }
+[data-server="down"] .crew-face { filter: grayscale(1) brightness(.6); box-shadow: 0 0 0 8px var(--desk); }
 .crew-offline { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: var(--r-1); background: var(--err); color: #14060a; font-weight: 620; white-space: nowrap; }
 [data-server="down"] .dev .screen > .crew-offline { filter: none; }
 
@@ -104,7 +107,7 @@ pub fn css() -> str {
 .crew-trust strong { font-weight: 640; color: var(--bright); }
 .crew-role { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 
-@media (min-width: 760px) {
+@media (min-width: 700px) {
   .scene-crew { padding-top: clamp(112px, 14vh, 170px); }
   .crew-all { --half: min(24vw, 300px); --mid: 50%; }
   .crew-people { height: 176px; }
@@ -113,7 +116,7 @@ pub fn css() -> str {
   .is-one .ln-crew-1 { width: 90px; }
   .ln-crew-2 { top: 66px; height: 34px; }
   .is-one .ln-crew-2 { width: 74px; }
-  .ln-crew-3 { left: 69%; right: auto; bottom: 70px; width: 90px; height: 24px; }
+  .ln-crew-3 { left: 69%; right: auto; bottom: 70px; width: 64px; height: 24px; }
   .ln-crew-4 { display: none; }
   .crew-who { width: 150px; margin-left: -75px; }
   .crew-face { width: 76px; height: 76px; font-size: 1.9rem; }
@@ -126,8 +129,10 @@ pub fn css() -> str {
   .crew-side, .crew-win:not(.is-side) .crew-side { grid-area: 1/2; visibility: visible; border-left: 1px solid var(--edge); }
   .crew-main .chat-col { padding-inline: 24px; }
   .crew-dock { padding: 0 16px 14px; }
-  .crew-wheel p { flex: 1 1 11em; }
   .crew-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: clamp(90px, 14vw, 200px); max-width: 1120px; margin-inline: auto; margin-top: 38px; padding: 0; }
+}
+@media (min-width: 1000px) {
+  .crew-wheel.is-mine p { flex-basis: 11em; }
 }
 "#
 }
