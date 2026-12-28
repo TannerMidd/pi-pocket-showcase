@@ -5,7 +5,7 @@ pub fn css() -> str {
 .scene-themes { --h: clamp(520px, 68svh, 660px); --slant: 24px; --gap: 4px; }
 .th-window, .th-space { height: var(--h); }
 .th-window { position: relative; z-index: 11; }
-.th-window::before { content: ""; position: absolute; inset: 1px; border-radius: var(--r-3); background: var(--desk); box-shadow: 0 16px 34px -22px color-mix(in srgb, var(--accent) 22%, #000); opacity: .96; }
+.th-window::before { content: ""; position: absolute; inset: 1px; border-radius: var(--r-card); background: var(--desk); box-shadow: 0 16px 34px -22px color-mix(in srgb, var(--accent) 22%, #000); opacity: .96; }
 /* The window lies above the words, for the circle. So its shadow must end before the title. */
 
 /* A slice is the whole window, cut to its part. So the text runs on from one look to the next. */
@@ -18,8 +18,8 @@ pub fn css() -> str {
 .th-s { clip-path: polygon(calc(var(--a) + var(--sa, var(--slant))) 0, calc(var(--z) + var(--sz, var(--slant)) - var(--g, var(--gap))) 0, calc(var(--z) - var(--sz, var(--slant)) - var(--g, var(--gap))) 100%, calc(var(--a) - var(--sa, var(--slant))) 100%); }
 .th-hit { position: absolute; inset: 0; z-index: 2; width: 100%; -webkit-user-select: none; user-select: none; }
 .th-hit:focus-visible { outline: 0; }
-.th-body { display: grid; grid-template-rows: minmax(0, 1fr) 92px; height: 100%; border-radius: var(--r-3); overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge); }
-.th-body::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-3); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 color-mix(in srgb, var(--bright) 22%, transparent); }
+.th-body { display: grid; grid-template-rows: minmax(0, 1fr) 92px; height: 100%; border-radius: var(--r-window); overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge); }
+.th-body::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-window); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 color-mix(in srgb, var(--bright) 22%, transparent); }
 .th-dev { min-height: 0; font-size: 15px; }
 .th-chin { background: var(--card); border-top: 1px solid var(--edge); }
 .th-name { position: absolute; bottom: 0; left: calc(var(--a) + 14px); right: calc(100% - var(--z) + 30px); height: 92px; display: flex; flex-direction: column; justify-content: center; gap: 1px; line-height: 1.15; }
@@ -32,11 +32,11 @@ pub fn css() -> str {
 .th-app { display: grid; grid-template-columns: 236px minmax(0, 1fr) 400px; flex-direction: initial; }
 .th-side { padding: 18px 12px; background: var(--well); border-right: 1px solid var(--edge); }
 .th-side-title { padding: 0 9px 12px; font-size: 1.12em; font-weight: 640; color: var(--bright); }
-.th-row { display: flex; align-items: center; gap: 10px; height: 41px; padding: 0 9px; border-radius: var(--r-1); color: var(--muted); white-space: nowrap; }
+.th-row { display: flex; align-items: center; gap: 10px; height: 41px; padding: 0 9px; border-radius: var(--r-row); color: var(--muted); white-space: nowrap; }
 .th-row span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
 .th-row .dot { margin-left: auto; flex: none; background: var(--accent); }
 .th-row.is-here { background: var(--mine); color: var(--bright); }
-.th-sq { flex: none; width: 9px; height: 9px; background: var(--link); }
+.th-sq { flex: none; width: 9px; height: 9px; border-radius: var(--r-mark); background: var(--link); }
 .th-row:nth-child(3) .th-sq, .th-row:nth-child(6) .th-sq { background: var(--ok); }
 .th-row:nth-child(4) .th-sq { background: var(--warn); }
 .th-row:nth-child(5) .th-sq, .th-row:nth-child(8) .th-sq { background: var(--plum); }
@@ -45,8 +45,8 @@ pub fn css() -> str {
 .th-talk { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .th-turns { flex: 1; min-height: 0; overflow: hidden; display: grid; align-content: start; gap: 15px; padding: 20px 24px; }
 .th-turns .turn, .th-turns .turn * { animation-duration: .001ms; }
-.th-box { display: flex; align-items: center; justify-content: space-between; margin: 0 18px 16px; padding: 5px 5px 5px 15px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); color: var(--muted); }
-.th-send { display: grid; place-items: center; width: 40px; height: 36px; border-radius: 5px; background: var(--raised); }
+.th-box { display: flex; align-items: center; justify-content: space-between; margin: 0 18px 16px; padding: 5px 5px 5px 15px; border: 1px solid var(--edge); border-radius: var(--r-card); background: var(--card); color: var(--muted); }
+.th-send { display: grid; place-items: center; width: 40px; height: 36px; border-radius: var(--r-control); background: var(--raised); }
 
 /* Lantern's layout: no cards. A quiet bar marks your words, and the calls are one line. */
 .is-lantern .th-turns { gap: 20px; padding: 26px 34px; font-size: 1.07em; line-height: 1.7; }
@@ -94,8 +94,8 @@ pub fn css() -> str {
   /* A band is too low for a part of the window. So the open band has the window in it, and moves it along. */
   .th-body { position: absolute; left: 0; right: 0; top: calc(var(--a) - var(--sa, var(--slant))); height: calc(var(--z) - var(--a) + 2 * var(--slant)); padding-top: var(--sa, var(--slant)); grid-template-rows: minmax(0, 1fr); border-radius: 0; box-shadow: none; }
   .th-body::after { border-radius: 0; box-shadow: inset 1px 0 var(--edge), inset -1px 0 var(--edge); }
-  .th-s0, .th-s0 .th-body { border-radius: var(--r-3) var(--r-3) 0 0; }
-  .th-s4, .th-s4 .th-body { border-radius: 0 0 var(--r-3) var(--r-3); }
+  .th-s0, .th-s0 .th-body { border-radius: var(--r-window) var(--r-window) 0 0; }
+  .th-s4, .th-s4 .th-body { border-radius: 0 0 var(--r-window) var(--r-window); }
   .th-s4 .th-body { height: calc(100% - var(--a) + var(--slant)); }
   .th-s { overflow: hidden; }
   .th-chin, .th-side, .th-changes, .th-box { display: none; }

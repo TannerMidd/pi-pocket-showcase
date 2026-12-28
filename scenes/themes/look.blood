@@ -106,7 +106,7 @@ pub fn reach(x: f32, y: f32, top: f32, w: f32, h: f32) -> f32 {
 pub fn Look.says(l: Look) -> str {
     let kept = l.layout.label()
     match l.on {
-        .Pocket => "Pocket is a theme, and the app’s own look: rounded panels, your messages on the right, Pi’s replies on the left.",
+        .Pocket => "Pocket is a theme, and the app’s own look: crisp panels, your messages on the right, Pi’s replies on the left.",
         .Lantern => "Lantern is a theme. It changes the layout too: one readable column, quiet tool calls, and warm colors of its own.",
         .Gruvbox => "Gruvbox is a set of colors from Omarchy. The $kept layout stays.",
         .Hackerman => "Hackerman is a set of colors from Omarchy. The $kept layout stays.",
