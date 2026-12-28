@@ -364,7 +364,8 @@ priv const CHAT_CSS: str = r#"
   .person-head .avatar { width: 20u; height: 20u; }
   .person-time { font-size: 11u; }
   .pi { grid-template-columns: calc(22 * var(--u) * (1 - var(--plain))) minmax(0, 1fr); font-size: 15u; line-height: 24u; }
-  .answer { padding-left: calc(22 * var(--u) * (1 - var(--plain))); }
+  .answer { padding-left: calc(22 * var(--u) * (1 - var(--plain))); font-size: 11.5u; }
+  .answer > .ico, .answer span .ico { width: 14u; height: 14u; }
   .act summary { min-height: calc((34 - 2 * var(--plain)) * var(--u)); font-size: 11.5u; }
   .act summary > .ico { width: 14u; height: 14u; }
   .act-chev .ico { width: 12u; height: 12u; }
