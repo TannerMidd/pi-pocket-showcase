@@ -1,7 +1,81 @@
 namespace themes
 
-test "the server's HTML has the heading" {
+priv const PLACE: str = "0,-100,1440,1100,themes\n60,20,1320,600,th-window"
+
+/// A scene on screen.
+priv fn open(mut cmds: web.Cmds<Msg>) -> State {
+    let s = new("")
+    init(mut s, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "1,1"), mut cmds)
+    s
+}
+
+priv fn press(mut s: State, i: u32, x: u32, mut cmds: web.Cmds<Msg>) {
+    let _ = on(mut s, .Down, web.Event { value: "0,0,$x,300,10,10,1,1,0", ..web.Event.empty() }, mut cmds)
+    let _ = on(mut s, .Pick(i), web.Event.empty(), mut cmds)
+}
+
+test "a press starts the circle at the exact point of the tap" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    press(mut s, 4, 1200, mut cmds)
+    assert s.look.on == .Latte
+    assert host(mut s, web.HostEvent.decode(22, REQ_PLACE, PLACE), mut cmds)
+    assert s.look.waves.len() == 1
+    assert s.look.waves[0].x == 1200.0
+    assert s.look.waves[0].y == 400.0
+}
+
+test "with a key the circle starts in the slice" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    let _ = on(mut s, .Key(0), web.Event { value: "ArrowLeft\tArrowLeft\t0\t0\t0", ..web.Event.empty() }, mut cmds)
+    assert s.look.on == .Latte
+    let _ = host(mut s, web.HostEvent.decode(22, REQ_PLACE, PLACE), mut cmds)
+    assert s.look.waves[0].x > 700.0
+    // Other keys stay with the browser.
+    assert !on(mut s, .Key(4), web.Event { value: "Tab\tTab\t0\t0\t0", ..web.Event.empty() }, mut cmds)
+    assert s.look.on == .Latte
+}
+
+test "a late place, or none, still ends on the right look" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    press(mut s, 1, 100, mut cmds)
+    press(mut s, 2, 100, mut cmds)
+    assert host(mut s, web.HostEvent.decode(22, REQ_PLACE, ""), mut cmds)
+    assert !host(mut s, web.HostEvent.decode(22, REQ_PLACE, PLACE), mut cmds)
+    assert s.look.on == .Gruvbox
+    assert s.look.waves.is_empty()
+}
+
+test "a saved look opens its slice without a circle" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    assert host(mut s, web.HostEvent.decode(15, 0, "theme\nlantern,-1,-1"), mut cmds)
+    assert s.look.on == .Lantern
+    assert s.look.count() == 1
+    assert s.cuts.on == 1
+    assert s.look.waves.is_empty()
+}
+
+test "the run stands still while the server is down, and the looks still change" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(15, 0, "server\n0,kill"), mut cmds)
+    let ms = s.work.ms
+    for _ in 0..40 { let _ = host(mut s, web.HostEvent.decode(1, 901, "0,50,1,1440,900,0"), mut cmds) }
+    assert s.work.ms == ms
+    press(mut s, 3, 10, mut cmds)
+    assert s.look.on == .Hackerman
+}
+
+test "the server's HTML names every look and its kind" {
     let v = web.View.new<Msg>()
     draw(new(""), mut v)
-    assert v.render_html(.Static).contains("<h2")
+    let html = v.render_html(.Static)
+    assert html.contains("<h2")
+    assert html.contains("Lantern, a theme")
+    assert html.contains("Catppuccin Latte, colors")
+    assert html.contains("~/.pi-pocket/themes/")
 }

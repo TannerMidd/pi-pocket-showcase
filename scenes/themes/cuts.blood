@@ -1,0 +1,123 @@
+/// One app window, cut into 5 slices. Each slice shows the same screen in another look. No drawing here.
+/// A slice has a weight: its share of the window. Springs move the weights, so the cuts can never cross.
+namespace themes
+
+pub const N: u64 = kit.THEME_COUNT
+
+/// The slice that is on. The other 4 have a weight of 1.
+priv const OPEN: f32 = 4.4
+priv const LEAN: f32 = 0.75
+priv const STIFF: f32 = 210.0
+priv const DAMP: f32 = 21.0
+
+@derive(Eq, Show)
+pub struct Cuts {
+    pub on: u64
+    /// The slice under the pointer, or `N`.
+    pub over: u64
+    /// The slice that is held down, or `N`.
+    pub down: u64
+    pub w: [f32; 5]
+    priv wv: [f32; 5]
+    /// How far a slice is out of the window, in pixels.
+    pub y: [f32; 5]
+    priv yv: [f32; 5]
+}
+
+pub fn Cuts.new(on: u64) -> Cuts {
+    let c = Cuts {
+        on, over: N, down: N, w: [1.0, 1.0, 1.0, 1.0, 1.0], wv: [0.0, 0.0, 0.0, 0.0, 0.0],
+        y: [0.0, 0.0, 0.0, 0.0, 0.0], yv: [0.0, 0.0, 0.0, 0.0, 0.0],
+    }
+    c.settle()
+    c
+}
+
+pub fn Cuts.want(c: Cuts, i: u64) -> f32 {
+    let base: f32 = if i == c.on { OPEN } else { 1.0 }
+    if i == c.over && i != c.on { base + LEAN } else { base }
+}
+
+priv fn Cuts.want_y(c: Cuts, i: u64) -> f32 {
+    if i == c.down { return 7.0 }
+    if i == c.over && i != c.on { -14.0 } else { 0.0 }
+}
+
+/// Goes to the end of every movement at once.
+pub fn Cuts.settle(mut c: Cuts) {
+    for i in 0..N {
+        c.w[i] = c.want(i)
+        c.wv[i] = 0.0
+        c.y[i] = c.want_y(i)
+        c.yv[i] = 0.0
+    }
+}
+
+/// Lets `ms` pass. False when nothing moves any more.
+pub fn Cuts.step(mut c: Cuts, ms: f32) -> bool {
+    // Short steps keep the springs stable after a slow frame.
+    let left = std.f32.min(ms, 100.0)
+    while left > 0.0 {
+        let dt = std.f32.min(left, 8.0) / 1000.0
+        left -= 8.0
+        for i in 0..N {
+            c.wv[i] += ((c.want(i) - c.w[i]) * STIFF - c.wv[i] * DAMP) * dt
+            c.w[i] = std.f32.max(c.w[i] + c.wv[i] * dt, 0.35)
+            c.yv[i] += ((c.want_y(i) - c.y[i]) * 420.0 - c.yv[i] * 24.0) * dt
+            c.y[i] += c.yv[i] * dt
+        }
+    }
+    for i in 0..N {
+        if std.f32.abs(c.want(i) - c.w[i]) > 0.002 || std.f32.abs(c.wv[i]) > 0.01 { return true }
+        if std.f32.abs(c.want_y(i) - c.y[i]) > 0.05 || std.f32.abs(c.yv[i]) > 0.3 { return true }
+    }
+    c.settle()
+    false
+}
+
+/// Where cut `i` is, from 0 to 1. Cut 0 is the start of the window and cut `N` its end.
+pub fn Cuts.at(c: Cuts, i: u64) -> f32 {
+    let sum: f32 = 0.0
+    let before: f32 = 0.0
+    for k in 0..N {
+        if k < i { before += c.w[k] }
+        sum += c.w[k]
+    }
+    before / sum
+}
+
+/// The middle of slice `i` when the springs are at rest.
+pub fn Cuts.middle(c: Cuts, i: u64) -> f32 {
+    let r = c.clone()
+    r.settle()
+    (r.at(i) + r.at(i + 1)) / 2.0
+}
+
+priv fn push_fixed(mut b: std.bytes.Bytes, x: f32) {
+    let v = std.f32.round(std.f32.abs(x) * 100.0).to_u64()
+    if x < 0.0 && v > 0 { b.push_byte('-') }
+    b.push_u64(v / 100)
+    b.push_byte('.')
+    if v % 100 < 10 { b.push_byte('0') }
+    b.push_u64(v % 100)
+}
+
+/// The cuts as CSS variables: `--b1` to `--b4` in percent, `--y0` to `--y4` in pixels.
+pub fn Cuts.css(c: Cuts) -> str {
+    let b = std.bytes.Bytes.with_capacity(140)
+    for i in 1..N {
+        b.push_str("--b")
+        b.push_u64(i)
+        b.push_byte(':')
+        push_fixed(mut b, c.at(i) * 100.0)
+        b.push_str("%;")
+    }
+    for i in 0..N {
+        b.push_str("--y")
+        b.push_u64(i)
+        b.push_byte(':')
+        push_fixed(mut b, c.y[i])
+        b.push_str("px;")
+    }
+    std.text.from_utf8_lossy(b.view_of())
+}

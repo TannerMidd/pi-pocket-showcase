@@ -1,64 +1,252 @@
-/// Placeholder for scene 7. See `ENGINE.md` for the contract. Its agent replaces this file.
+/// The scene around the choice: pointer, keys, circles, and the message to the rest of the page.
 namespace themes
 
 @derive(Copy, Eq, Show)
 pub enum Msg {
     Move
     Down
-    Pick(kit.Theme)
+    Up
+    Out
+    /// The pointer is over a slice.
+    Over(u32)
+    Pick(u32)
+    Key(u32)
 }
 
-@derive(Copy)
+/// Where a circle starts.
+@derive(Copy, Eq, Show)
+pub enum From {
+    /// The pointer went down here, in window pixels.
+    Tap { x: f32, y: f32 }
+    /// A key: the middle of the slice.
+    Slice
+}
+
 pub struct State {
     pub tick: kit.Ticker
-    /// Where the last press was: the new look grows from there.
-    pub x: f32
-    pub y: f32
-    pub theme: kit.Theme
+    pub look: Look
+    pub cuts: Cuts
+    pub work: Work
+    /// The server is up. While it is down, the run stands still; the looks still change.
+    pub up: bool
+    /// The last press that no click has used.
+    pub tap: From
+    /// A circle waits for the place of the section.
+    pub asked: Option<From>
+    /// Simulation time of the last choice by a key, so that a held key does not start too many circles.
+    pub key_at: f32
+    pub moving: bool
+    pub vw: f32
+    pub vh: f32
 }
 
-pub fn new(_init: str) -> State { State { tick: kit.Ticker.new(), x: 0.0, y: 0.0, theme: .Pocket } }
+priv const REQ_PLACE: u32 = 10
+priv const REQ_REST: u32 = 11
+/// Timers of circle `id`: 100 + id * 2 when it covers the window, and one more when it is gone.
+priv const REQ_WAVE: u32 = 100
 
-pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) { s.tick.start(mut cmds, "#themes") }
+/// How long a circle grows, and how long it takes to fade, in milliseconds. `css.blood` has the same numbers.
+priv const GROW_MS: u32 = 620
+priv const FADE_MS: u32 = 360
+/// The shortest time between two choices while a key is held.
+priv const KEY_MS: f32 = 95.0
+/// Below this width the window is cut into bands, one over the other.
+priv const BANDS: f32 = 900.0
+
+pub fn new(_init: str) -> State {
+    State {
+        tick: kit.Ticker.new(), look: Look.new(.Pocket), cuts: Cuts.new(0), work: Work.new(), up: true,
+        tap: .Slice, asked: .None, key_at: -1000.0, moving: false, vw: 1280.0, vh: 800.0,
+    }
+}
+
+pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
+    s.tick.start(mut cmds, "#themes")
+    // The run in the window never stops, and the line shows it.
+    kit.line_set(mut cmds, .Themes, .Working)
+}
+
+priv fn timer(id: u32) -> u32 { REQ_WAVE + (id % 350) * 2 }
+
+/// Puts a look on. The page takes it when the circle covers the window.
+priv fn pick(mut s: State, i: u64, from: From, mut cmds: web.Cmds<Msg>) -> bool {
+    let .Some(t) = kit.Theme.at(i) else { return false }
+    let changed = s.look.choose(t)
+    s.cuts.on = i
+    s.moving = true
+    if !changed { return true }
+    if s.tick.calm() || !s.tick.on_screen() {
+        s.look.waves.clear()
+        s.cuts.settle()
+        kit.theme_set(mut cmds, t, -1.0, -1.0)
+        return true
+    }
+    s.asked = .Some(from)
+    cmds.measure_all(REQ_PLACE, "#themes, #th-window")
+    true
+}
+
+/// The new circle, now that the place of the section is known.
+priv fn start_wave(mut s: State, raw: str, mut cmds: web.Cmds<Msg>) -> bool {
+    let .Some(from) = s.asked else { return false }
+    s.asked = .None
+    let .Some(sec) = place(raw, "themes") else {
+        kit.theme_set(mut cmds, s.look.on, -1.0, -1.0)
+        return true
+    }
+    let win = place(raw, "th-window") ?? sec
+    let mid = s.cuts.middle(s.cuts.on)
+    let (px, py) = match from {
+        .Tap { x, y } => (x, y),
+        .Slice => if sec.w < BANDS { (win.x + win.w * 0.3, win.y + win.h * mid) } else { (win.x + win.w * mid, win.y + win.h * 0.5) },
+    }
+    let x = px - sec.x
+    let y = py - sec.y
+    let id = s.look.wave(x, y, reach(x, y, 0.0 - sec.y, s.vw, s.vh))
+    cmds.timeout(timer(id), GROW_MS)
+    true
+}
+
+@derive(Copy, Eq, Show)
+pub struct Place {
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub h: f32
+}
+
+/// The line `left,top,width,height,id` of one element in the reply of `measure_all`.
+pub fn place(raw: str, id: str) -> Option<Place> {
+    for l in raw.split("\n") {
+        let p = l.split(",")
+        if p.len() == 5 && p[4] == id { return .Some(Place { x: num(p[0]), y: num(p[1]), w: num(p[2]), h: num(p[3]) }) }
+    }
+    .None
+}
+
+priv fn num(s: str) -> f32 { (std.num.parse_f64(s) ?? 0.0).to_f32() }
 
 pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
     match msg {
-        .Move => kit.pointer_send(mut cmds, ev, false),
+        .Move => {
+            kit.pointer_send(mut cmds, ev, false)
+            false
+        }
+        .Over(i) => {
+            kit.pointer_send(mut cmds, ev, false)
+            if s.cuts.over != i.to_u64() {
+                s.cuts.over = i.to_u64()
+                s.moving = true
+            }
+            false
+        }
         .Down => {
             let p = web.PointerEvent.parse(ev.value)
-            s.x = p.client_x.to_f32()
-            s.y = p.client_y.to_f32()
+            s.tap = .Tap { x: p.client_x.to_f32(), y: p.client_y.to_f32() }
+            s.cuts.down = s.cuts.over
+            s.moving = true
             kit.pointer_send(mut cmds, ev, true)
+            false
         }
-        .Pick(t) => kit.theme_set(mut cmds, t, s.x.to_f64(), s.y.to_f64()),
+        .Up => {
+            s.cuts.down = N
+            s.moving = true
+            false
+        }
+        .Out => {
+            s.cuts.over = N
+            s.cuts.down = N
+            s.moving = true
+            false
+        }
+        .Pick(i) => {
+            let from = s.tap
+            s.tap = .Slice
+            s.cuts.down = N
+            pick(mut s, i.to_u64(), from, mut cmds)
+        }
+        .Key(i) => {
+            s.tap = .Slice
+            let k = web.KeyEvent.parse(ev.value)
+            if k.mods != 0 { return false }
+            let at = i.to_u64()
+            let to: u64 = if k.key == "ArrowRight" || k.key == "ArrowDown" {
+                (at + 1) % N
+            } else if k.key == "ArrowLeft" || k.key == "ArrowUp" {
+                (at + N - 1) % N
+            } else if k.key == "Home" {
+                0
+            } else if k.key == "End" {
+                N - 1
+            } else {
+                return false
+            }
+            cmds.prevent_default()
+            if k.repeat && s.tick.now - s.key_at < KEY_MS { return false }
+            s.key_at = s.tick.now
+            cmds.focus_sel_no_scroll("#th-b-$to")
+            pick(mut s, to, .Slice, mut cmds)
+        }
     }
-    false
 }
 
 pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
-    let _ = s.tick.on_host(ev, mut cmds)
-    if kit.Bus.of(ev) is .Some(b) && b is .Theme { theme, .. } {
-        s.theme = theme
-        return true
+    if ev is .Frame(_, fe) {
+        s.vw = fe.vw.to_f32()
+        s.vh = fe.vh.to_f32()
     }
-    false
+    match s.tick.on_host(ev, mut cmds) {
+        .Frame(dt) => {
+            if s.moving {
+                if s.tick.calm() {
+                    s.cuts.settle()
+                    s.moving = false
+                } else {
+                    s.moving = s.cuts.step(dt)
+                }
+                cmds.set_attr_sel("#th-window", "style", s.cuts.css())
+            }
+            let ms = s.tick.every(dt, 100.0)
+            return ms > 0.0 && s.up && s.work.step(ms)
+        }
+        .View => return false,
+        .Other => {}
+    }
+    match ev {
+        .MeasureAll(_, raw) => return start_wave(mut s, raw, mut cmds),
+        .Timeout(id) => return wave_step(mut s, id, mut cmds),
+        _ => {}
+    }
+    let .Some(b) = kit.Bus.of(ev) else { return false }
+    match b {
+        .Theme { theme, .. } => {
+            // Our own message comes back too. A saved look comes once, when the page loads.
+            if theme == s.look.on || !s.look.waves.is_empty() || s.asked.is_some() { return false }
+            let _ = s.look.choose(theme)
+            s.look.tried = 0
+            let _ = s.look.choose(theme)
+            s.cuts.on = index(theme)
+            s.cuts.settle()
+            true
+        }
+        .Server { up, .. } => {
+            s.up = up
+            true
+        }
+        _ => false,
+    }
 }
 
-pub fn draw(s: State, mut v: web.View<Msg>) {
-    kit.scene(mut v, .Themes, .Move, .Down) { v =>
-        kit.anchor(mut v, .Themes, 0)
-        kit.anchor(mut v, .Themes, 1)
-        kit.anchor(mut v, .Themes, 2)
-        v.div { v =>
-            v.class("wrap")
-            kit.title(mut v, .Themes, "Themes")
-            v.p { v =>
-                v.class("themes-row")
-                for i in 0..kit.THEME_COUNT {
-                    let .Some(t) = kit.Theme.at(i) else { continue }
-                    kit.button(mut v, if t == s.theme { .Primary } else { .Quiet }, .Pick(t)) { v => v.text(t.label()) }
-                }
-            }
+priv fn wave_step(mut s: State, id: u32, mut cmds: web.Cmds<Msg>) -> bool {
+    for w in s.look.waves {
+        if id == timer(w.id) {
+            let .Some(t) = s.look.covered(w.id) else { return false }
+            kit.theme_set(mut cmds, t, -1.0, -1.0)
+            kit.line_pulse(mut cmds, .Themes)
+            cmds.timeout(timer(w.id) + 1, FADE_MS)
+            return true
         }
+        if id == timer(w.id) + 1 { return s.look.gone(w.id) }
     }
+    false
 }
