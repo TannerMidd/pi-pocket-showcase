@@ -1,0 +1,577 @@
+/// The shared session, without any drawing. It follows Pi Pocket's real rules (`docs/features.md`, "Working together",
+/// "Take turns", "Roles and invites" and the message box): a steer joins the run after the step that runs now, a queued
+/// message waits for the end of the run, and an interrupt stops the run and goes first. While people take turns, only
+/// the driver sends to Pi. A viewer never does. Pi does not see the side chat.
+namespace crew
+
+@derive(Copy, Eq, Show)
+pub enum Who {
+    You
+    /// She owns the server.
+    Mia
+    Jonas
+    /// She was invited as view only.
+    Ada
+}
+
+pub fn Who.label(w: Who) -> str {
+    match w {
+        .You => "You",
+        .Mia => "Mia",
+        .Jonas => "Jonas",
+        .Ada => "Ada",
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    Steer
+    Queue
+    Interrupt
+}
+
+pub fn Mode.label(m: Mode) -> str {
+    match m {
+        .Steer => "Steer",
+        .Queue => "Queue",
+        .Interrupt => "Interrupt",
+    }
+}
+
+/// Where someone types.
+@derive(Copy, Eq, Show)
+pub enum Place {
+    Nowhere
+    Pi
+    Side
+}
+
+@derive(Copy, Eq, Show)
+pub struct Person {
+    pub who: Who
+    pub here: bool
+    /// Can steer. False: view only.
+    pub steers: bool
+    pub typing: Place
+}
+
+/// One thing that Pi does. No tool: it speaks.
+@derive(Eq, Show)
+pub struct Act {
+    pub tool: str
+    pub text: str
+    pub result: str
+}
+
+@derive(Copy, Eq, Show)
+pub enum Mark {
+    Live
+    Done
+    /// An interrupt stopped it.
+    Stopped
+    /// A restart of the server cut it off.
+    Cut
+}
+
+/// How a message reached Pi.
+@derive(Copy, Eq, Show)
+pub enum Via {
+    /// Pi was free.
+    Direct
+    Sent(Mode)
+}
+
+@derive(Copy, Eq, Show)
+pub enum Part {
+    Message(Who, Via)
+    Work
+}
+
+@derive(Eq, Show)
+pub struct Turn {
+    pub part: Part
+    pub act: Act
+    pub mark: Mark
+    /// Its number in the session: a stable key for the view.
+    pub id: u32
+}
+
+/// A message that waits for Pi.
+@derive(Eq, Show)
+pub struct Waiting {
+    pub who: Who
+    pub mode: Mode
+    pub text: str
+    pub id: u32
+}
+
+/// A line of the side chat. No text from a person: something happened.
+@derive(Eq, Show)
+pub struct Note {
+    pub who: Who
+    pub event: bool
+    pub text: str
+    pub id: u32
+}
+
+/// What a step or a message did, for the line.
+@derive(Copy, Eq, Show)
+pub enum Event {
+    Nothing
+    /// Text or people changed.
+    Changed
+    /// A message reached Pi.
+    Landed(Who)
+    /// An interrupt stopped the run.
+    Broke
+    /// Someone came, or the wheel moved.
+    People
+}
+
+pub struct Room {
+    pub people: Vec<Person>
+    pub turns: Vec<Turn>
+    /// What Pi still does in this run.
+    pub plan: Vec<Act>
+    pub inbox: Vec<Waiting>
+    pub chat: Vec<Note>
+    /// People take turns.
+    pub turn_taking: bool
+    pub driver: Option<Who>
+    pub asks: Vec<Who>
+    /// Time in the step that runs now.
+    pub at: f32
+    pub up: bool
+    /// Time since Pi had nothing to do.
+    priv rest: f32
+    /// The others: which part of their script comes next, when, and who types now.
+    priv scene_no: u32
+    priv next_in: f32
+    priv typed: Option<Cue>
+    /// Time in which the driver or an asker does something about the wheel.
+    priv wheel_in: f32
+    priv next: u32
+}
+
+/// Something that one of the others does.
+@derive(Copy, Eq, Show)
+priv enum Cue {
+    Arrive(Who)
+    ToPi(Who, Mode, u32)
+    ToSide(Who, u32)
+}
+
+priv const TYPE_MS: f32 = 1900.0
+priv const KEEP: u64 = 16
+
+fn act(tool: str, text: str, result: str) -> Act { Act { tool: tool.clone(), text: text.clone(), result: result.clone() } }
+
+pub fn Act.length(a: Act) -> f32 {
+    if a.tool.is_empty() { return 600.0 + a.text.len().to_f32() * 22.0 }
+    if a.tool == "bash" { 3000.0 } else { 1900.0 }
+}
+
+pub fn Room.new() -> Room {
+    let r = Room {
+        people: [
+            Person { who: .You, here: true, steers: true, typing: .Nowhere },
+            Person { who: .Mia, here: true, steers: true, typing: .Nowhere },
+            Person { who: .Jonas, here: false, steers: true, typing: .Nowhere },
+            Person { who: .Ada, here: false, steers: false, typing: .Nowhere },
+        ],
+        turns: [], plan: [], inbox: [], chat: [],
+        turn_taking: false, driver: .None, asks: [], at: 0.0, up: true,
+        rest: 0.0, scene_no: 0, next_in: 1100.0, typed: .None, wheel_in: 0.0, next: 0,
+    }
+    r.message(.Mia, .Direct, FIRST)
+    r.plan = work_for(FIRST)
+    r.begin()
+    // The page starts in the middle of the first step.
+    r.at = 500.0
+    r.note(.Mia, false, "Here we can talk without Pi.")
+    r
+}
+
+// ── Who may do what ─────────────────────────────────────────────────────────
+
+pub fn Room.person(r: Room, w: Who) -> Person {
+    for p in r.people { if p.who == w { return p } }
+    r.people[0]
+}
+
+pub fn Room.may_send(r: Room, w: Who) -> bool {
+    let p = r.person(w)
+    p.here && p.steers && (!r.turn_taking || r.driver == .Some(w))
+}
+
+/// The people whose strand reaches Pi, in the order of the row.
+pub fn Room.steerers(r: Room) -> u32 {
+    let n: u32 = 0
+    for p in r.people { if p.here && p.steers { n += 1 } }
+    n
+}
+
+pub fn Room.here(r: Room) -> u32 {
+    let n: u32 = 0
+    for p in r.people { if p.here { n += 1 } }
+    n
+}
+
+// ── Pi's work ───────────────────────────────────────────────────────────────
+
+pub fn Room.busy(r: Room) -> bool {
+    let n = r.turns.len()
+    n > 0 && r.turns[n - 1].mark == .Live
+}
+
+pub fn Room.progress(r: Room) -> f32 {
+    let n = r.turns.len()
+    if !r.busy() { return 1.0 }
+    std.f32.clamp(r.at / r.turns[n - 1].act.length(), 0.0, 1.0)
+}
+
+priv fn Room.push(mut r: Room, part: Part, move a: Act, mark: Mark) {
+    r.turns.push(Turn { part, act: move a, mark, id: r.next })
+    r.next += 1
+    if r.turns.len() > KEEP { let _ = r.turns.remove(0) ?? return }
+}
+
+priv fn Room.message(mut r: Room, w: Who, via: Via, text: str) { r.push(.Message(w, via), act("", text, ""), .Done) }
+
+priv fn Room.note(mut r: Room, w: Who, event: bool, text: str) {
+    r.chat.push(Note { who: w, event, text: text.clone(), id: r.next })
+    r.next += 1
+    if r.chat.len() > KEEP { let _ = r.chat.remove(0) ?? return }
+}
+
+/// Starts the next step of the plan.
+priv fn Room.begin(mut r: Room) {
+    r.at = 0.0
+    r.rest = 0.0
+    if r.plan.is_empty() { return }
+    let a = r.plan.remove(0) ?? return
+    r.push(.Work, move a, .Live)
+}
+
+/// Sends to Pi. While Pi works the mode decides when the message lands.
+pub fn Room.send(mut r: Room, w: Who, mode: Mode, text: str) -> Event {
+    let t = text.trim()
+    if t.is_empty() || !r.up || !r.may_send(w) { return .Nothing }
+    if !r.busy() {
+        r.message(w, .Direct, t)
+        r.plan = work_for(t)
+        r.begin()
+        return .Landed(w)
+    }
+    if mode == .Interrupt {
+        let n = r.turns.len() - 1
+        r.turns[n].mark = .Stopped
+        r.message(w, .Sent(mode), t)
+        r.plan = work_for(t)
+        r.begin()
+        return .Broke
+    }
+    r.inbox.push(Waiting { who: w, mode, text: t.clone(), id: r.next })
+    r.next += 1
+    .Changed
+}
+
+/// The first waiting message of this kind.
+priv fn Room.first(r: Room, mode: Mode) -> Option<u64> {
+    for i in 0..r.inbox.len() { if r.inbox[i].mode == mode { return .Some(i) } }
+    .None
+}
+
+/// A step ended: steers join here, and queued messages start when nothing is left.
+priv fn Room.turn_over(mut r: Room) -> Event {
+    let landed: Event = .Changed
+    let at: u64 = 0
+    while r.first(.Steer) is .Some(i) {
+        let m = r.inbox.remove(i) ?? break
+        r.message(m.who, .Sent(.Steer), m.text)
+        for a in extra_for(m.text) {
+            r.plan.insert(at, act(a.tool, a.text, a.result)) ?? break
+            at += 1
+        }
+        landed = .Landed(m.who)
+    }
+    if r.plan.is_empty() && r.first(.Queue) is .Some(i) {
+        let m = r.inbox.remove(i) ?? return landed
+        r.message(m.who, .Sent(.Queue), m.text)
+        r.plan = work_for(m.text)
+        landed = .Landed(m.who)
+    }
+    r.begin()
+    landed
+}
+
+/// Lets `ms` pass.
+pub fn Room.step(mut r: Room, ms: f32) -> Event {
+    if !r.up { return .Nothing }
+    let out: Event = .Nothing
+    if r.busy() {
+        r.at += ms
+        let n = r.turns.len() - 1
+        if r.at >= r.turns[n].act.length() {
+            r.turns[n].mark = .Done
+            out = r.turn_over()
+        }
+    } else {
+        r.rest += ms
+    }
+    let others = r.others(ms)
+    if others != .Nothing { out = others }
+    let wheel = r.wheel(ms)
+    if wheel != .Nothing { out = wheel }
+    out
+}
+
+/// The server went down or came back. Waiting messages are saved. A tool that ran is closed, and Pi starts a new call.
+pub fn Room.server(mut r: Room, up: bool) {
+    if r.up == up { return }
+    r.up = up
+    if !up || !r.busy() { return }
+    let n = r.turns.len() - 1
+    r.at = 0.0
+    if r.turns[n].act.tool.is_empty() { return }
+    r.turns[n].mark = .Cut
+    let again = act(r.turns[n].act.tool, r.turns[n].act.text, r.turns[n].act.result)
+    r.plan.insert(0, move again) ?? return
+    r.plan.insert(0, act("", "The restart cut off that call. I’ll start a new one.", "")) ?? return
+    r.begin()
+}
+
+// ── The side chat, the roles and the wheel ──────────────────────────────────
+
+/// Everyone here can chat, also viewers.
+pub fn Room.say(mut r: Room, w: Who, text: str) -> bool {
+    let t = text.trim()
+    if t.is_empty() || !r.up { return false }
+    r.note(w, false, t)
+    true
+}
+
+/// The owner changes what the visitor may do. What a new viewer still had in the queue goes.
+pub fn Room.set_steers(mut r: Room, w: Who, on: bool) -> bool {
+    if r.turn_taking || !r.up { return false }
+    for p in mut r.people {
+        if p.who == w {
+            if p.steers == on { return false }
+            p.steers = on
+        }
+    }
+    if !on { r.inbox.retain({ m => m.who != w }) }
+    r.note(.Mia, true, if on { "lets you steer again" } else { "made you view only" })
+    true
+}
+
+/// Starts taking turns with `w` at the wheel.
+pub fn Room.take(mut r: Room, w: Who) -> bool {
+    if !r.up || r.turn_taking || !r.person(w).steers { return false }
+    r.turn_taking = true
+    r.driver = .Some(w)
+    r.asks.clear()
+    r.wheel_in = 4200.0
+    r.note(w, true, "turned on take turns")
+    r.hush()
+    true
+}
+
+/// The driver lets everyone send again.
+pub fn Room.open_up(mut r: Room, w: Who) -> bool {
+    if !r.up || !r.turn_taking || r.driver != .Some(w) { return false }
+    r.turn_taking = false
+    r.driver = .None
+    r.asks.clear()
+    r.note(w, true, "turned off take turns")
+    true
+}
+
+pub fn Room.ask(mut r: Room, w: Who) -> bool {
+    if !r.up || !r.turn_taking || r.driver == .Some(w) || !r.person(w).steers || r.asks.contains(w) { return false }
+    r.asks.push(w)
+    r.wheel_in = 2600.0
+    true
+}
+
+/// The driver gives the wheel to someone who can steer.
+pub fn Room.hand(mut r: Room, from: Who, to: Who) -> bool {
+    let p = r.person(to)
+    if !r.up || !r.turn_taking || r.driver != .Some(from) || from == to || !p.here || !p.steers { return false }
+    r.driver = .Some(to)
+    r.asks.retain({ a => a != to })
+    r.wheel_in = 5200.0
+    let name = if to == .You { "you" } else { to.label() }
+    r.note(from, true, "handed the wheel to $name")
+    r.hush()
+    true
+}
+
+/// Who gets the wheel when the visitor hands over: the first who asked, else Jonas, else Mia.
+pub fn Room.heir(r: Room) -> Who {
+    if r.asks.len() > 0 { return r.asks[0] }
+    if r.person(.Jonas).here { .Jonas } else { .Mia }
+}
+
+/// What the others do about the wheel: one asks for it, or gives it to the visitor who asked.
+priv fn Room.wheel(mut r: Room, ms: f32) -> Event {
+    if !r.turn_taking || r.wheel_in <= 0.0 { return .Nothing }
+    r.wheel_in -= ms
+    if r.wheel_in > 0.0 { return .Nothing }
+    let .Some(d) = r.driver else { return .Nothing }
+    if d == .You {
+        if r.asks.is_empty() && r.person(.Jonas).here { r.asks.push(.Jonas) }
+        return .Changed
+    }
+    if r.asks.contains(.You) && r.hand(d, .You) { return .People }
+    // A driver drives.
+    let i = r.next % 2
+    r.typed = .Some(.ToPi(d, .Steer, 4 + i))
+    r.next_in = TYPE_MS
+    r.set_typing(d, .Pi)
+    r.wheel_in = 9000.0
+    .Changed
+}
+
+// ── The others ──────────────────────────────────────────────────────────────
+
+priv fn Room.set_typing(mut r: Room, w: Who, p: Place) {
+    for q in mut r.people { q.typing = if q.who == w { p } else { .Nowhere } }
+}
+
+/// Who may no longer send to Pi stops writing to it.
+priv fn Room.hush(mut r: Room) {
+    if r.typed is .Some(c) && c is .ToPi(w, _, _) && !r.may_send(w) {
+        r.typed = .None
+        r.set_typing(w, .Nowhere)
+        r.next_in = 2500.0
+    }
+}
+
+/// Their script. After the first parts it goes around.
+priv fn cue(n: u32) -> Cue {
+    match n {
+        0 => .Arrive(.Jonas),
+        1 => .Arrive(.Ada),
+        2 => .ToPi(.Jonas, .Queue, 0),
+        3 => .ToSide(.Ada, 0),
+        4 => .ToSide(.Jonas, 1),
+        _ => match (n - 5) % 6 {
+            0 => .ToPi(.Mia, .Steer, 1),
+            1 => .ToSide(.Ada, 2),
+            2 => .ToPi(.Mia, .Queue, 2),
+            3 => .ToSide(.Mia, 3),
+            4 => .ToPi(.Jonas, .Queue, 3),
+            _ => .ToSide(.Ada, 4),
+        },
+    }
+}
+
+priv fn Room.others(mut r: Room, ms: f32) -> Event {
+    r.next_in -= ms
+    if r.next_in > 0.0 { return .Nothing }
+    if r.typed is .Some(c) {
+        r.typed = .None
+        r.set_typing(.You, .Nowhere)
+        r.next_in = 3600.0
+        match c {
+            .ToPi(w, mode, i) => {
+                let out = r.send(w, mode, OTHERS_PI[i.to_u64()])
+                return if out == .Nothing { .Changed } else { out }
+            }
+            .ToSide(w, i) => {
+                let _ = r.say(w, OTHERS_SIDE[i.to_u64()])
+            }
+            .Arrive(_) => {}
+        }
+        return .Changed
+    }
+    let c = cue(r.scene_no)
+    r.scene_no += 1
+    match c {
+        .Arrive(w) => {
+            for p in mut r.people { if p.who == w { p.here = true } }
+            r.next_in = 1700.0
+            return .People
+        }
+        .ToPi(w, _, _) => {
+            // Only who may send types to Pi, and nobody fills the queue.
+            if !r.may_send(w) || r.inbox.len() >= 2 {
+                r.next_in = 2500.0
+                return .Nothing
+            }
+            r.set_typing(w, .Pi)
+        }
+        .ToSide(w, _) => r.set_typing(w, .Side),
+    }
+    r.typed = .Some(c)
+    r.next_in = TYPE_MS
+    .Changed
+}
+
+// ── The words ───────────────────────────────────────────────────────────────
+
+priv const FIRST: str = "Add discount codes to the checkout."
+
+priv const OTHERS_PI: [str; 6] = [
+    "Check the checkout on a small screen.",
+    "Keep the codes in capital letters.",
+    "Write the release note.",
+    "Make the code lookup faster.",
+    "Trim spaces around the code.",
+    "Name the code in the receipt.",
+]
+
+priv const OTHERS_SIDE: [str; 5] = [
+    "I only watch. This is fun!",
+    "Ada, tell us when the text is unclear.",
+    "Can we call it “promo code”?",
+    "Good idea. I’ll ask Pi later.",
+    "The cart looks good to me.",
+]
+
+/// What the message box offers the visitor, one after the other.
+pub const DRAFTS: [str; 4] = [
+    "Round the discount down, never up.",
+    "Show the saving in the cart.",
+    "Add a test for an expired code.",
+    "Log who used which code.",
+]
+
+pub const SIDE_DRAFTS: [str; 3] = [
+    "Who ships it?",
+    "Coffee after this one?",
+    "Nice, the four of us.",
+]
+
+/// What a steer adds to the run that is going.
+pub fn extra_for(text: str) -> Vec<Act> {
+    if text == DRAFTS[0] { return [act("", "OK, I’ll round down.", ""), act("edit", "src/discount.js", "+1 -1")] }
+    if text == DRAFTS[1] { return [act("", "I’ll add a line for the saving.", ""), act("edit", "src/cart.js", "+4")] }
+    if text == DRAFTS[2] { return [act("", "I’ll add that case.", ""), act("edit", "test/discount.test.js", "+8")] }
+    if text == DRAFTS[3] { return [act("", "I’ll log it with the order.", ""), act("edit", "src/orders.js", "+3")] }
+    if text == OTHERS_PI[0] { return [act("read", "src/checkout.css", "52 lines"), act("edit", "src/checkout.css", "+3 -1")] }
+    if text == OTHERS_PI[1] { return [act("", "Capital letters it is.", ""), act("edit", "src/discount.js", "+1 -1")] }
+    if text == OTHERS_PI[2] { return [act("write", "docs/release.md", "+12")] }
+    if text == OTHERS_PI[3] { return [act("read", "src/discount.js", "31 lines"), act("edit", "src/discount.js", "+5 -6")] }
+    if text == OTHERS_PI[4] { return [act("", "I’ll trim the code first.", ""), act("edit", "src/discount.js", "+1 -1")] }
+    if text == OTHERS_PI[5] { return [act("edit", "src/receipt.js", "+2")] }
+    [act("", "I’m the demo, so I can’t work on that. But this is where your message lands.", "")]
+}
+
+/// A whole run for a message.
+pub fn work_for(text: str) -> Vec<Act> {
+    if text == FIRST {
+        return [
+            act("read", "src/checkout.js", "84 lines"), act("", "I’ll keep the codes in a file of their own.", ""),
+            act("write", "src/discount.js", "+31"), act("edit", "src/checkout.js", "+9 -2"),
+            act("bash", "node --test", "passed"), act("", "The checkout takes discount codes now.", ""),
+        ]
+    }
+    let out = extra_for(text)
+    // The demo's own answer needs no test.
+    if out.len() == 1 && out[0].tool.is_empty() { return out }
+    out.push(act("bash", "node --test", "passed"))
+    out.push(act("", "Done, and the tests pass.", ""))
+    out
+}

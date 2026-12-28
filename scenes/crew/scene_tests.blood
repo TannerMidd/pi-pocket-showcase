@@ -1,7 +1,81 @@
 namespace crew
 
-test "the server's HTML has the heading" {
+priv fn play(mut s: State, mut cmds: web.Cmds<Msg>, ms: u32) {
+    let left = ms
+    while left > 0 {
+        let _ = host(mut s, web.HostEvent.decode(1, 901, "0,50,1,1440,900,0"), mut cmds)
+        left = left.saturating_sub(50)
+    }
+}
+
+priv fn open(mut cmds: web.Cmds<Msg>) -> State {
+    let s = new("")
+    init(mut s, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "1,1"), mut cmds)
+    s
+}
+
+priv fn press(mut s: State, m: Msg, mut cmds: web.Cmds<Msg>) -> bool { on(mut s, m, web.Event.empty(), mut cmds) }
+
+test "the server's HTML has the heading, the people and the warning" {
     let v = web.View.new<Msg>()
     draw(new(""), mut v)
-    assert v.render_html(.Static).contains("<h2")
+    let html = v.render_html(.Static)
+    assert html.contains("<h2")
+    assert html.contains("Mia")
+    assert html.contains("Steering means shell access.")
+}
+
+test "the line has one strand for each person who can send" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    assert strands(s.room) == .Fork(2)
+    play(mut s, mut cmds, 3500)
+    assert s.line == .Fork(3)
+    assert press(mut s, .Role, mut cmds)
+    assert s.line == .Fork(2)
+    assert press(mut s, .Role, mut cmds)
+    assert press(mut s, .Take, mut cmds)
+    assert s.line == .Merge
+    assert !press(mut s, .Role, mut cmds)
+    assert press(mut s, .Open, mut cmds)
+    assert s.line == .Fork(3)
+}
+
+test "an interrupt goes back to steer after one use, and the line breaks for a moment" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    let _ = press(mut s, .Pick(.Interrupt), mut cmds)
+    assert press(mut s, .Sent, mut cmds)
+    assert s.mode == .Steer
+    assert s.broke > 0.0
+    play(mut s, mut cmds, 500)
+    assert s.broke <= 0.0
+    assert s.draft == DRAFTS[1]
+}
+
+test "every button at every moment, many times" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    let all: Vec<Msg> = [.Sent, .Take, .Hand, .Ask, .Open, .Role, .SideSent, .Pick(.Queue), .Pick(.Interrupt), .Tab(true), .Tab(false)]
+    for i in 0..1500 {
+        let _ = press(mut s, all[(i * 7 + i / 5) % all.len()], mut cmds)
+        if i % 3 == 0 { play(mut s, mut cmds, 200) }
+        if i % 97 == 0 { s.room.server(false) }
+        if i % 97 == 9 { s.room.server(true) }
+        if s.room.driver is .Some(d) { assert s.room.person(d).steers }
+        let v = web.View.new<Msg>()
+        draw(s, mut v)
+        assert v.render_html(.Static).contains("Side chat")
+    }
+}
+
+test "an empty message goes nowhere" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    s.draft = "   "
+    assert !press(mut s, .Sent, mut cmds)
+    s.side_draft = ""
+    assert !press(mut s, .SideSent, mut cmds)
+    assert s.room.inbox.is_empty()
 }

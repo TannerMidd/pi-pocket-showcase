@@ -1,0 +1,332 @@
+/// A phone that holds the question, and the words beside it.
+namespace gate
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    kit.scene(mut v, .Gate, .Move, .Down) { v =>
+        kit.anchor(mut v, .Gate, 0)
+        v.div { v =>
+            v.class("wrap gate-grid ${mood(s)}")
+            v.div { v =>
+                v.class("gate-head")
+                kit.anchor(mut v, .Gate, 1)
+                kit.title(mut v, .Gate, "Pi stops here. You decide.")
+                v.p { v =>
+                    v.class("lead")
+                    v.text("Lancet Guard checks every command, write and edit on your own machine. When a call looks risky, the run waits for a person.")
+                }
+            }
+            v.div { v =>
+                v.class("gate-stage")
+                v.id("gate-phone")
+                kit.anchor(mut v, .Gate, 2)
+                kit.anchor(mut v, .Gate, 3)
+                pocket(s, mut v)
+            }
+            side(s, mut v)
+        }
+        kit.anchor(mut v, .Gate, 5)
+    }
+}
+
+/// The class that sets the light around the phone and the way of the line.
+priv fn mood(s: State) -> str {
+    if s.job.asking() is .Some(_) { return "is-asking" }
+    if s.job.done() { return if around(s) { "is-over is-around" } else { "is-over" } }
+    if around(s) { return "is-around" }
+    let .Some(b) = s.job.open() else { return "" }
+    match b.what {
+        .Run(_) => if b.by != .Nobody { "is-through" } else { "" },
+        .Say(l) => if l is .Yes(_) { "is-through" } else { "" },
+    }
+}
+
+// ── The phone ───────────────────────────────────────────────────────────────
+
+priv fn pocket(s: State, mut v: web.View<Msg>) {
+    kit.phone(mut v, "The session on your phone", "gate-dev") { v =>
+        kit.chat_bar(mut v, kit.ChatHead {
+            name: "Free shipping", folder: "shop", branch: "main", here: if !s.job.up { "offline" } else if s.job.guest { "2 here" } else { "1 here" },
+        })
+        kit.chat(mut v) { v =>
+            kit.person(mut v, "You", "Y", true, "An order of exactly $$50 ships free. Repair the old orders and the help page, then go live.")
+            for b in s.job.beats { beat(s, b, mut v) }
+        }
+        v.div { v =>
+            v.id("gate-slot")
+            v.class("gate-slot")
+            v.attr("tabindex", "-1")
+            v.role("group")
+            v.aria_label("What waits for you")
+            if s.job.asking() is .Some(c) { card(s, c, mut v) } else { idle(s, mut v) }
+            if s.gone is .Some(g) { ghost(g, mut v) }
+        }
+        if !s.job.up {
+            v.p { v =>
+                v.key("offline")
+                v.class("gate-offline")
+                v.text("Server down. Reconnecting…")
+            }
+        }
+    }
+}
+
+priv fn beat(s: State, b: Beat, mut v: web.View<Msg>) {
+    let id = b.id
+    v.div { v =>
+        v.key("b$id")
+        v.class("gate-beat")
+        match b.what {
+            .Say(l) => {
+                let live = b.mark == .Live
+                kit.pi_says(mut v, if live { said(l.text(), s.job.progress()) } else { l.text() }, live)
+            }
+            .Run(c) => {
+                let mark: kit.StepMark = match b.mark {
+                    .Live => .Running,
+                    .Asking => .Waiting,
+                    .Done => .Done,
+                    .Denied => .Failed,
+                    .Cut => .Interrupted,
+                }
+                kit.step(mut v, mark, c.tool(), c.subject(), match b.mark {
+                    .Live => "runs",
+                    .Asking => "waits",
+                    .Done => c.result(),
+                    .Denied => "denied",
+                    .Cut => "cut off",
+                })
+                if b.by != .Nobody {
+                    v.p { v =>
+                        v.class(if b.mark == .Denied { "gate-by is-no" } else { "gate-by" })
+                        let who = if b.by == .You { "you" } else { "Mia" }
+                        v.text(if b.mark == .Denied { "Denied by $who" } else { "Allowed by $who" })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The words that have arrived. Half a `code` word would show its backtick, so code comes as a whole word.
+pub fn said(all: str, p: f32) -> str {
+    let words = all.split(" ")
+    let q = std.f32.clamp((p - 0.1) / 0.7, 0.0, 1.0)
+    let n: u64 = std.f32.floor(words.len().to_f32() * q).to_u64()
+    let out = std.bytes.Bytes.new()
+    for i in 0..n {
+        if i > 0 { out.push_byte(' ') }
+        out.push_str(words[i])
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn idle(s: State, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.key("idle")
+        v.class("gate-idle")
+        if s.job.done() {
+            kit.icon(mut v, .Check)
+            v.text("Pi is done")
+        } else {
+            kit.working(mut v, "Pi is working")
+        }
+    }
+}
+
+/// The question, as the product shows it.
+priv fn card(s: State, c: Call, mut v: web.View<Msg>) {
+    let n = s.job.yes + s.job.no
+    let mine = s.job.may_allow(.You)
+    let d = s.drag
+    let past = std.f32.abs(d) >= THROW
+    v.div { v =>
+        v.key("ask$n")
+        v.class("gate-under")
+        v.p { v =>
+            v.class(if d > 0.0 && past { "gate-hint-yes is-past" } else { "gate-hint-yes" })
+            v.aria_hidden()
+            v.text(if mine { "Allow" } else { "Not yours to allow" })
+        }
+        v.p { v =>
+            v.class(if d < 0.0 && past { "gate-hint-no is-past" } else { "gate-hint-no" })
+            v.aria_hidden()
+            v.text("Deny")
+        }
+        v.div { v =>
+            v.id("gate-card")
+            v.class(if s.caught { "gate-card is-held" } else { "gate-card" })
+            let x = std.f32.round(d).to_i32()
+            let r = std.f32.round(d * 0.35).to_i32()
+            v.style_attr("--x:${x}px;--r:$r")
+            v.on_pointer_down(.Grab)
+            v.on_pointer_move(.Drag)
+            v.on_pointer_up(.Drop)
+            v.on_pointer_cancel(.Lost)
+            face(c, mut v)
+            if !mine {
+                v.p { v =>
+                    v.class("gate-note")
+                    v.text("Someone else has to allow this: it came from your message. You can deny it.")
+                }
+            }
+            v.div { v =>
+                v.class("gate-actions")
+                v.button { v =>
+                    v.type_attr("button")
+                    v.class("gate-no")
+                    v.disabled(!s.job.up)
+                    v.on_click(.Deny)
+                    v.text("Deny")
+                }
+                if mine {
+                    v.button { v =>
+                        v.type_attr("button")
+                        v.class("gate-yes")
+                        v.disabled(!s.job.up)
+                        v.on_click(.Allow)
+                        v.text("Allow")
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn face(c: Call, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("gate-ask")
+        kit.icon(mut v, .Shield)
+        v.div { v =>
+            v.strong { v => v.text("Lancet Guard asks before this ${c.tool()} call") }
+            v.p { v => v.text(c.reason()) }
+        }
+    }
+    v.pre { v =>
+        v.class("gate-cmd")
+        if c.tool() == "bash" { v.span { v => v.text("$$ ") } }
+        v.code { v => v.text(c.subject()) }
+    }
+}
+
+/// The answered card on its way out.
+priv fn ghost(g: Gone, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.key("gone")
+        v.class(if g.allow { "gate-card gate-gone is-yes" } else { "gate-card gate-gone is-no" })
+        let x = std.f32.round(g.from).to_i32()
+        v.style_attr("--x:${x}px")
+        v.aria_hidden()
+        face(g.call, mut v)
+        v.p { v =>
+            v.class("gate-stamp")
+            v.text(if g.allow { "Allowed" } else { "Denied" })
+        }
+    }
+}
+
+// ── The words beside it ─────────────────────────────────────────────────────
+
+priv fn side(s: State, mut v: web.View<Msg>) {
+    let (big, small) = words(s)
+    v.div { v =>
+        v.class("gate-side")
+        kit.anchor(mut v, .Gate, 4)
+        v.div { v =>
+            v.class("gate-say")
+            v.p { v =>
+                v.class("gate-big")
+                v.role("status")
+                v.text(big)
+            }
+            v.div { v =>
+                v.class("gate-small")
+                kit.prose(mut v, small)
+            }
+        }
+        tally(s, mut v)
+        v.div { v =>
+            v.class("gate-more")
+            if s.job.done() {
+                kit.button(mut v, .Quiet, .Again) { v =>
+                    kit.icon(mut v, .Replay)
+                    v.text("Run it again")
+                }
+            }
+            if s.offered {
+                kit.button(mut v, .Quiet, .Swap) { v =>
+                    kit.icon(mut v, .People)
+                    v.text(if s.job.guest { "Be the owner again" } else { "Try it as a guest" })
+                }
+                v.p { v =>
+                    v.class("demo-note")
+                    v.text("The owner can set that a guest’s risky call needs a yes from someone else.")
+                }
+            }
+        }
+        v.p { v =>
+            v.class("demo-note gate-demo")
+            v.text("A demo with the guard’s real answers to these exact calls. It is an extension, so it starts off in a new install. It asks about risk; it is not a sandbox.")
+        }
+    }
+}
+
+/// The 3 questions of the job, and what came of them.
+priv fn tally(s: State, mut v: web.View<Msg>) {
+    let gates: Vec<(Call, str)> = [(Call.Fix, "Old orders"), (Call.Help, "Help page"), (Call.Deploy, "Go live")]
+    v.ol { v =>
+        v.class("gate-tally")
+        for g in gates {
+            let c = g.0
+            let (class_name, word) = fate(s, c)
+            v.li { v =>
+                v.class(class_name)
+                v.strong { v => v.text(g.1) }
+                v.span { v => v.text(word) }
+            }
+        }
+    }
+}
+
+priv fn fate(s: State, c: Call) -> (str, str) {
+    let out = ("", "ahead")
+    for b in s.job.beats {
+        if b.what is .Run(d) && d == c {
+            out = match b.mark {
+                .Asking => ("is-now", "waits"),
+                .Denied => ("is-no", "denied"),
+                .Cut => ("", "cut off"),
+                _ => ("is-yes", "allowed"),
+            }
+        }
+    }
+    out
+}
+
+/// What happens now: one large line and one small one. Text between backticks is code.
+pub fn words(s: State) -> (str, str) {
+    let j = s.job
+    let t = clock(j.waited)
+    if !j.up {
+        return ("The server is down.", if j.asking() is .Some(_) { "The question is saved. It waits for you when the server is back." } else { "Pi goes on when it is back." })
+    }
+    if j.asking() is .Some(c) {
+        if j.guest { return (c.wants(), "Your message led to this, so your yes does not count. Mia owns this server, and she has the question on her phone.") }
+        let how = if j.yes + j.no == 0 { "Press a button, or throw the card to one side." } else { "It can wait as long as you like." }
+        return (c.wants(), "Waiting for you: `$t`. $how")
+    }
+    let .Some(b) = j.open() else {
+        let y = j.yes
+        let n = j.no
+        return ("Done. 3 questions, no surprises.", "$y allowed, $n denied. Nothing else needed a person.")
+    }
+    let who = if b.by == .Owner { "Mia said yes." } else { "You said yes." }
+    match b.what {
+        .Run(c) => if b.by != .Nobody { (who, "The call runs, and Pi goes straight on.") } else { ("This one just runs.", c.passes()) },
+        .Say(l) => match l {
+            .Plan => ("Pi plans the work.", "Words need no approval. The next call does."),
+            .Yes(_) => (if j.guest { "Mia said yes." } else { "You said yes." }, "The call runs, and Pi goes straight on."),
+            .No(_) => ("You said no.", "The call never ran. Pi was told, and takes another way."),
+            .CutOff => ("The server is back.", "That call was cut off, so Pi makes a new one. The guard checks it again."),
+        },
+    }
+}

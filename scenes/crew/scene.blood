@@ -1,46 +1,281 @@
-/// Placeholder for scene 5. See `ENGINE.md` for the contract. Its agent replaces this file.
+/// The scene around the room: the clock, the message boxes, and the strands of the line.
 namespace crew
 
 @derive(Copy, Eq, Show)
 pub enum Msg {
+    Typed
+    Sent
+    Pick(Mode)
+    SideTyped
+    SideSent
+    /// The visitor takes the wheel, asks for it, hands it over, or lets everyone send.
+    Take
+    Ask
+    Hand
+    Open
+    /// View only, or able to steer again.
+    Role
+    /// On a phone: the conversation or the side chat.
+    Tab(bool)
     Move
     Down
 }
 
-@derive(Copy)
 pub struct State {
     pub tick: kit.Ticker
+    pub room: Room
+    pub mode: Mode
+    pub draft: str
+    pub draft_no: u64
+    pub side_draft: str
+    pub side_no: u64
+    /// The side chat is open, on a phone.
+    pub side: bool
+    /// Side messages that the visitor has seen.
+    pub seen: u32
+    /// Time in the scene, and what the visitor has sent: both bring the wheel.
+    pub age: f32
+    pub sends: u32
+    /// What just happened to the visitor's message.
+    pub told: str
+    pub told_for: f32
+    /// Whose avatar flashes, and for how long.
+    pub ping: Option<Who>
+    pub ping_for: f32
+    /// What the line was told last.
+    pub line: kit.LineState
+    /// The strands come together before they part in a new number.
+    pub gather: f32
+    /// The anchors move for this long.
+    pub swing: f32
+    /// An interrupt cut the line for this long.
+    pub broke: f32
 }
 
-pub fn new(_init: str) -> State { State { tick: kit.Ticker.new() } }
+priv const GATHER_MS: f32 = 300.0
+/// As long as the way of the anchors in the CSS, and a little more.
+priv const SWING_MS: f32 = 800.0
+priv const BROKE_MS: f32 = 300.0
+priv const TOLD_MS: f32 = 6000.0
+/// The wheel shows after this time, or after the first message.
+priv const WHEEL_AFTER: f32 = 9000.0
+
+pub fn new(_init: str) -> State {
+    let room = Room.new()
+    let line = strands(room)
+    State {
+        tick: kit.Ticker.new(), room: move room, mode: .Steer, draft: DRAFTS[0], draft_no: 0,
+        side_draft: SIDE_DRAFTS[0], side_no: 0, side: false, seen: 1, age: 0.0, sends: 0, told: "", told_for: 0.0,
+        ping: .None, ping_for: 0.0, line, gather: 0.0, swing: 0.0, broke: 0.0,
+    }
+}
 
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
-    s.tick.start(mut cmds, "#crew")
-    // Shows what the line can do here, until the scene drives it.
-    kit.line_set(mut cmds, .Crew, .Fork(3))
+    s.tick.start(mut cmds, "#crew-stage")
+    kit.line_set(mut cmds, .Crew, s.line)
 }
 
-pub fn on(mut _s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
-    match msg {
-        .Move => kit.pointer_send(mut cmds, ev, false),
-        .Down => kit.pointer_send(mut cmds, ev, true),
+/// One strand for each person who can send to Pi. While someone drives, there is only one.
+pub fn strands(r: Room) -> kit.LineState {
+    let n = r.steerers()
+    if r.turn_taking || n < 2 { .Merge } else { .Fork(n) }
+}
+
+/// The line is one, or about to change its number of strands.
+pub fn narrow(s: State) -> bool { s.gather > 0.0 || s.line == .Merge }
+
+/// Brings the line to what the room is now.
+priv fn tell(mut s: State, mut cmds: web.Cmds<Msg>) {
+    let next = strands(s.room)
+    if next == s.line { return }
+    // From one number of strands to another the line closes first.
+    let both = s.line is .Fork(_) && next is .Fork(_)
+    s.line = next
+    s.swing = SWING_MS
+    if both && !s.tick.calm() {
+        s.gather = GATHER_MS
+        s.swing += GATHER_MS
+    } else {
+        kit.line_set(mut cmds, .Crew, next)
     }
-    false
+}
+
+priv fn heard(mut s: State, e: Event, mut cmds: web.Cmds<Msg>) {
+    match e {
+        .Landed(w) => {
+            s.ping = .Some(w)
+            s.ping_for = 900.0
+            kit.line_pulse(mut cmds, .Crew)
+            if w == .You { s.tell_you(landed(s.room)) }
+        }
+        .Broke => {
+            s.broke = BROKE_MS
+            kit.line_set(mut cmds, .Crew, .Dead)
+            s.ping = .Some(.You)
+            s.ping_for = 900.0
+        }
+        _ => {}
+    }
+    tell(mut s, mut cmds)
+}
+
+priv fn State.tell_you(mut s: State, text: str) {
+    s.told = text.clone()
+    s.told_for = TOLD_MS
+}
+
+/// How the visitor's newest message got to Pi.
+priv fn landed(r: Room) -> str {
+    let out = ""
+    for t in r.turns {
+        if t.part is .Message(w, via) && w == .You {
+            out = match via {
+                .Direct => "Pi was free, so it started at once.",
+                .Sent(m) => match m {
+                    .Steer => "Your steer joined after the open step.",
+                    .Queue => "Your message waited for the end of the run.",
+                    .Interrupt => "The run stopped, and your message went first.",
+                },
+            }
+        }
+    }
+    out
+}
+
+pub fn shows_wheel(s: State) -> bool { s.sends > 0 || s.age > WHEEL_AFTER || s.room.turn_taking }
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .Typed => s.draft = ev.value.clone(),
+        .SideTyped => s.side_draft = ev.value.clone(),
+        .Pick(m) => {
+            s.mode = m
+            s.told_for = 0.0
+        }
+        .Sent => {
+            let text = s.draft.clone()
+            let busy = s.room.busy()
+            let e = s.room.send(.You, s.mode, text)
+            if e == .Nothing { return false }
+            s.sends += 1
+            s.draft_no = (s.draft_no + 1) % DRAFTS.len()
+            s.draft = DRAFTS[s.draft_no]
+            if e == .Broke { s.tell_you("The run stopped, and your message went first.") }
+            // An interrupt is for one use, so that the next message does not stop a run by habit.
+            if busy && s.mode == .Interrupt { s.mode = .Steer }
+            heard(mut s, e, mut cmds)
+        }
+        .SideSent => {
+            let text = s.side_draft.clone()
+            if !s.room.say(.You, text) { return false }
+            s.side_no = (s.side_no + 1) % SIDE_DRAFTS.len()
+            s.side_draft = SIDE_DRAFTS[s.side_no]
+        }
+        .Take => {
+            if !s.room.take(.You) { return false }
+            wheel_moved(mut s, mut cmds)
+        }
+        .Ask => {
+            if !s.room.ask(.You) { return false }
+        }
+        .Hand => {
+            let to = s.room.heir()
+            if !s.room.hand(.You, to) { return false }
+            wheel_moved(mut s, mut cmds)
+        }
+        .Open => {
+            if !s.room.open_up(.You) { return false }
+            wheel_moved(mut s, mut cmds)
+        }
+        .Role => {
+            let on = !s.room.person(.You).steers
+            if !s.room.set_steers(.You, on) { return false }
+            s.told_for = 0.0
+            tell(mut s, mut cmds)
+        }
+        .Tab(side) => s.side = side,
+        .Move => {
+            kit.pointer_send(mut cmds, ev, false)
+            return false
+        }
+        .Down => {
+            kit.pointer_send(mut cmds, ev, true)
+            return false
+        }
+    }
+    if s.side { s.seen = notes(s.room) }
+    true
+}
+
+priv fn wheel_moved(mut s: State, mut cmds: web.Cmds<Msg>) {
+    s.told_for = 0.0
+    s.swing = SWING_MS
+    kit.line_pulse(mut cmds, .Crew)
+    tell(mut s, mut cmds)
+    // The button that had the focus is gone.
+    cmds.focus_sel_no_scroll("#crew-wheel")
+}
+
+/// The number of the newest side message from someone else. It only grows.
+pub fn notes(r: Room) -> u32 {
+    let n: u32 = 0
+    for m in r.chat { if m.who != .You && !m.event { n = m.id + 1 } }
+    n
 }
 
 pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
-    let _ = s.tick.on_host(ev, mut cmds)
+    match s.tick.on_host(ev, mut cmds) {
+        .Frame(dt) => {
+            let dirty = motion(mut s, dt, mut cmds)
+            let ms = s.tick.every(dt, 50.0)
+            if ms == 0.0 { return dirty }
+            let had = shows_wheel(s)
+            s.age += ms
+            let driver = s.room.driver
+            let e = s.room.step(ms)
+            if s.side { s.seen = notes(s.room) }
+            if s.room.driver != driver { s.swing = SWING_MS }
+            if e != .Nothing { heard(mut s, e, mut cmds) }
+            return dirty || e != .Nothing || s.room.busy() || shows_wheel(s) != had
+        }
+        .View => return false,
+        .Other => {}
+    }
+    if kit.Bus.of(ev) is .Some(b) && b is .Server { up, .. } {
+        s.room.server(up)
+        return true
+    }
     false
 }
 
-pub fn draw(_s: State, mut v: web.View<Msg>) {
-    kit.scene(mut v, .Crew, .Move, .Down) { v =>
-        kit.anchor(mut v, .Crew, 0)
-        kit.anchor(mut v, .Crew, 1)
-        kit.anchor(mut v, .Crew, 2)
-        v.div { v =>
-            v.class("wrap")
-            kit.title(mut v, .Crew, "Work together")
+/// What moves between two steps of the room. True when the view must be drawn again.
+priv fn motion(mut s: State, dt: f32, mut cmds: web.Cmds<Msg>) -> bool {
+    let dirty = false
+    if s.gather > 0.0 {
+        s.gather -= dt
+        if s.gather <= 0.0 { dirty = true }
+    }
+    if s.broke > 0.0 {
+        s.broke -= dt
+        if s.broke <= 0.0 {
+            kit.line_set(mut cmds, .Crew, s.line)
+            kit.line_pulse(mut cmds, .Crew)
+        }
+    } else if s.swing > 0.0 {
+        s.swing -= dt
+        // The anchors move by CSS. A state again makes the line measure them, so it moves with them.
+        kit.line_set(mut cmds, .Crew, if s.gather > 0.0 { .Merge } else { s.line })
+    }
+    if s.ping_for > 0.0 {
+        s.ping_for -= dt
+        if s.ping_for <= 0.0 {
+            s.ping = .None
+            dirty = true
         }
     }
+    if s.told_for > 0.0 {
+        s.told_for -= dt
+        if s.told_for <= 0.0 { dirty = true }
+    }
+    dirty
 }

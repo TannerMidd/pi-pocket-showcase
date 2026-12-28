@@ -1,46 +1,275 @@
-/// Placeholder for scene 3. See `ENGINE.md` for the contract. Its agent replaces this file.
+/// The scene around the job: the clock, the card that a hand can throw, and the way of the line.
 namespace gate
 
 @derive(Copy, Eq, Show)
 pub enum Msg {
+    Allow
+    Deny
+    /// A finger or the mouse on the card.
+    Grab
+    Drag
+    Drop
+    Lost
+    Again
+    /// A new job as a guest, or as the owner again.
+    Swap
     Move
     Down
 }
 
-@derive(Copy)
+/// A card that was answered and flies away.
+@derive(Copy, Eq, Show)
+pub struct Gone {
+    pub call: Call
+    pub allow: bool
+    pub left: f32
+    /// Where it was when it was let go.
+    pub from: f32
+}
+
 pub struct State {
     pub tick: kit.Ticker
+    pub job: Job
+    /// The hand on the card: where it started, and how far it went.
+    pub held: bool
+    pub caught: bool
+    pub grab_x: f32
+    pub drag: f32
+    pub gone: Option<Gone>
+    /// What the line was told last.
+    pub line: kit.LineState
+    /// The line swings to its new way for this long.
+    pub swing: f32
+    /// Pulses that still leave after a yes, and the time to the next one.
+    pub surge: u32
+    pub surge_in: f32
+    /// The visitor has answered once, so the other role is on offer.
+    pub offered: bool
 }
 
-pub fn new(_init: str) -> State { State { tick: kit.Ticker.new() } }
+/// Let go past this, and the card is answered.
+pub const THROW: f32 = 92.0
+/// Under this a press is a press.
+priv const SLOP: f32 = 7.0
+priv const FLY_MS: f32 = 380.0
+/// As long as the way of the anchors in the CSS, and a little more.
+priv const SWING_MS: f32 = 950.0
+/// A new question takes no answer this soon: a second press on the last one must not land on it.
+priv const FRESH_MS: f32 = 350.0
+/// Where the line stops: behind the phone.
+priv const STOP: f32 = 0.4
+
+pub fn new(_init: str) -> State {
+    State {
+        tick: kit.Ticker.new(), job: Job.new(false),
+        held: false, caught: false, grab_x: 0.0, drag: 0.0, gone: .None,
+        line: .Waiting(STOP), swing: 0.0, surge: 0, surge_in: 0.0, offered: false,
+    }
+}
 
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
-    s.tick.start(mut cmds, "#gate")
-    // Shows what the line can do here, until the scene drives it.
-    kit.line_set(mut cmds, .Gate, .Waiting(0.5))
+    s.tick.start(mut cmds, "#gate-phone")
+    kit.line_set(mut cmds, .Gate, s.line)
 }
 
-pub fn on(mut _s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
-    match msg {
-        .Move => kit.pointer_send(mut cmds, ev, false),
-        .Down => kit.pointer_send(mut cmds, ev, true),
+/// The line goes around the phone after a no, until the next question.
+pub fn around(s: State) -> bool { s.job.around && s.job.asking() is .None }
+
+priv fn tell(mut s: State, mut cmds: web.Cmds<Msg>) {
+    let next: kit.LineState = if s.job.asking() is .Some(_) { .Waiting(STOP) } else if s.job.done() { .Idle } else { .Working }
+    if next != s.line {
+        s.line = next
+        kit.line_set(mut cmds, .Gate, next)
     }
-    false
+}
+
+priv fn settle(mut s: State) {
+    s.held = false
+    s.caught = false
+    s.drag = 0.0
+}
+
+priv fn answer(mut s: State, allow: bool, who: Who, mut cmds: web.Cmds<Msg>) -> bool {
+    let .Some(c) = s.job.asking() else { return false }
+    let first = s.job.yes + s.job.no == 0
+    if !first && s.job.waited < FRESH_MS { return false }
+    let was = around(s)
+    let from = s.drag
+    if !s.job.decide(allow, who) { return false }
+    s.offered = true
+    fly(mut s, c, allow, from)
+    after(mut s, allow, was, mut cmds)
+    // The buttons are gone. The place where the next question comes takes the focus.
+    if who == .You { cmds.focus_sel_no_scroll("#gate-slot") }
+    true
+}
+
+priv fn fly(mut s: State, call: Call, allow: bool, from: f32) {
+    settle(mut s)
+    if !s.tick.calm() { s.gone = .Some(Gone { call, allow, left: FLY_MS, from }) }
+}
+
+/// What the line does after an answer.
+priv fn after(mut s: State, allow: bool, was: bool, mut cmds: web.Cmds<Msg>) {
+    tell(mut s, mut cmds)
+    if around(s) != was { s.swing = SWING_MS }
+    if allow {
+        s.surge = 5
+        s.surge_in = 0.0
+    } else {
+        // One pulse, once the line has found its way.
+        s.surge = 1
+        s.surge_in = 620.0
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .Allow => answer(mut s, true, .You, mut cmds),
+        .Deny => answer(mut s, false, .You, mut cmds),
+        .Grab => {
+            if s.job.asking() is .None || !s.job.up { return false }
+            let p = web.PointerEvent.parse(ev.value)
+            if p.buttons != 1 { return false }
+            s.held = true
+            s.caught = false
+            s.grab_x = p.client_x.to_f32()
+            false
+        }
+        .Drag => {
+            if !s.held { return false }
+            let p = web.PointerEvent.parse(ev.value)
+            if p.buttons == 0 {
+                settle(mut s)
+                return true
+            }
+            let dx = p.client_x.to_f32() - s.grab_x
+            if !s.caught {
+                if std.f32.abs(dx) < SLOP { return false }
+                s.caught = true
+                // From here on the card keeps the pointer, and the buttons on it get no click.
+                cmds.pointer_capture_sel("#gate-card", p.pointer_id, true)
+            }
+            // A yes that is not theirs to give only gives way a little.
+            s.drag = if dx > 0.0 && !s.job.may_allow(.You) { 26.0 * (1.0 - std.f32.exp(0.0 - dx / 70.0)) } else { dx }
+            true
+        }
+        .Drop => {
+            if !s.held { return false }
+            let d = s.drag
+            if !s.caught || std.f32.abs(d) < THROW {
+                settle(mut s)
+                return true
+            }
+            if !answer(mut s, d > 0.0, .You, mut cmds) { settle(mut s) }
+            true
+        }
+        .Lost => {
+            if !s.held { return false }
+            settle(mut s)
+            true
+        }
+        .Again => {
+            if !s.job.done() { return false }
+            begin(mut s, s.job.guest, mut cmds)
+            true
+        }
+        .Swap => {
+            begin(mut s, !s.job.guest, mut cmds)
+            true
+        }
+        .Move => {
+            kit.pointer_send(mut cmds, ev, false)
+            false
+        }
+        .Down => {
+            kit.pointer_send(mut cmds, ev, true)
+            false
+        }
+    }
+}
+
+priv fn begin(mut s: State, guest: bool, mut cmds: web.Cmds<Msg>) {
+    let was = around(s)
+    let up = s.job.up
+    s.job = Job.restart(guest)
+    s.job.server(up)
+    s.gone = .None
+    settle(mut s)
+    tell(mut s, mut cmds)
+    if around(s) != was { s.swing = SWING_MS }
+    cmds.focus_sel_no_scroll("#gate-slot")
 }
 
 pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
-    let _ = s.tick.on_host(ev, mut cmds)
+    match s.tick.on_host(ev, mut cmds) {
+        .Frame(dt) => {
+            let dirty = motion(mut s, dt, mut cmds)
+            let ms = s.tick.every(dt, 50.0)
+            if ms == 0.0 { return dirty }
+            let was = around(s)
+            let asked = s.job.asking()
+            let shown = clock(s.job.waited)
+            match s.job.step(ms) {
+                .Nothing => {
+                    // While Pi waits, only the seconds change.
+                    if asked is .Some(_) { return dirty || clock(s.job.waited) != shown }
+                    return dirty || s.job.open() is .Some(_)
+                }
+                .Allowed => {
+                    if asked is .Some(c) { fly(mut s, c, true, 0.0) }
+                    after(mut s, true, was, mut cmds)
+                }
+                .Asked(_) => {
+                    tell(mut s, mut cmds)
+                    if around(s) != was { s.swing = SWING_MS }
+                }
+                _ => {
+                    kit.line_pulse(mut cmds, .Gate)
+                    tell(mut s, mut cmds)
+                }
+            }
+            return true
+        }
+        .View => return false,
+        .Other => {}
+    }
+    if kit.Bus.of(ev) is .Some(b) && b is .Server { up, .. } {
+        s.job.server(up)
+        settle(mut s)
+        tell(mut s, mut cmds)
+        return true
+    }
     false
 }
 
-pub fn draw(_s: State, mut v: web.View<Msg>) {
-    kit.scene(mut v, .Gate, .Move, .Down) { v =>
-        kit.anchor(mut v, .Gate, 0)
-        kit.anchor(mut v, .Gate, 1)
-        kit.anchor(mut v, .Gate, 2)
-        v.div { v =>
-            v.class("wrap")
-            kit.title(mut v, .Gate, "The approval gate")
+/// What moves between two steps of the job. True when the view must be drawn again.
+priv fn motion(mut s: State, dt: f32, mut cmds: web.Cmds<Msg>) -> bool {
+    if s.swing > 0.0 {
+        s.swing -= dt
+        // The anchors move by CSS. The same state again makes the line measure them, so it swings with them.
+        kit.line_set(mut cmds, .Gate, s.line)
+    }
+    if s.surge > 0 {
+        s.surge_in -= dt
+        if s.surge_in <= 0.0 {
+            s.surge -= 1
+            s.surge_in = 110.0
+            kit.line_pulse(mut cmds, .Gate)
         }
     }
+    if s.gone is .Some(g) {
+        let left = g.left - dt
+        s.gone = if left > 0.0 { .Some(Gone { call: g.call, allow: g.allow, left, from: g.from }) } else { .None }
+        return left <= 0.0
+    }
+    false
+}
+
+/// Minutes and seconds.
+pub fn clock(ms: f32) -> str {
+    let all: u32 = std.f32.floor(ms / 1000.0).to_u32()
+    let m = all / 60
+    let r = all % 60
+    if r < 10 { "$m:0$r" } else { "$m:$r" }
 }
