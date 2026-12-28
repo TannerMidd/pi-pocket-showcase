@@ -227,6 +227,7 @@ pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
             if !s.tick.on_screen() { s.used = false }
             cmds.measure(REQ_LIST, "#mo-list")
             let first = !s.live
+            if first { cmds.observe_resize(REQ_LIST, "#mo-list") }
             s.live = true
             return first
         }
@@ -234,7 +235,17 @@ pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
     }
     match ev {
         .Measure(id, r) => {
-            if id == REQ_LIST && r.height > 0.0 { s.height = r.height.to_f32() }
+            if id != REQ_LIST || r.height <= 0.0 { return false }
+            let h = r.height.to_f32()
+            if std.f32.abs(h - s.height) < 1.0 { return false }
+            // The list got another height, as when a phone unfolds. The chosen row must stay in sight.
+            s.height = h
+            let flip = s.flip
+            reveal(mut s)
+            return s.flip != flip
+        }
+        .Resize(id, _) => {
+            if id == REQ_LIST { cmds.measure(REQ_LIST, "#mo-list") }
             return false
         }
         .Media(id, on) => {

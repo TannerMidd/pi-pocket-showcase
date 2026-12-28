@@ -142,3 +142,17 @@ test "every vignette draws at every moment" {
         }
     }
 }
+
+test "a fold makes the list shorter, and the chosen row stays in sight" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    s.height = 600.0
+    for _ in 0..9 { let _ = press(mut s, "ArrowDown", 0, mut cmds) }
+    let ev = web.HostEvent.decode(11, REQ_LIST, "0,0,300,320")
+    assert ev is .Measure(_, _)
+    assert host(mut s, ev, mut cmds)
+    let top = s.pick.to_f32() * ROW
+    assert top >= s.scroll
+    assert top + ROW <= s.scroll + s.height
+    assert !host(mut s, ev, mut cmds)
+}
