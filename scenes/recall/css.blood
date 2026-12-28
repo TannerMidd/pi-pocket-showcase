@@ -9,7 +9,7 @@ pub fn css() -> str {
 /* The present: a slab that closes the shaft. */
 .recall-top { position: relative; z-index: 2; width: 100%; max-width: 1040px; margin-top: clamp(28px, 4vw, 48px); padding: 20px 20px 22px; display: grid; gap: 18px; background: var(--card); border-radius: var(--r-3) var(--r-3) 0 0; box-shadow: 0 2px 0 var(--accent); min-height: 236px; align-content: start; scroll-margin-top: 16px; }
 .recall-top:not(.is-packed) { align-content: center; }
-.recall-top.is-packed { min-height: 440px; }
+.recall-top.is-packed { min-height: 530px; }
 .recall-top:focus { outline: 0; }
 .recall-label { font-size: var(--t-small); color: var(--muted); }
 .recall-big { margin-top: 2px; font-size: 1.4rem; font-weight: 620; line-height: 1.2; letter-spacing: -.025em; color: var(--bright); }
@@ -22,6 +22,10 @@ pub fn css() -> str {
 .recall-pill { flex: none; display: inline-grid; place-items: center; min-height: 44px; font-family: var(--mono); font-size: .86rem; }
 .recall-pill span { padding: 3px 9px; border-radius: 12px; background: var(--raised); color: var(--bright); transition: background .15s, color .15s; }
 .recall-pill:hover span, .recall-hit:hover .recall-pill span { background: var(--accent); color: var(--ink); }
+.recall-kept { animation: rise .4s var(--out); }
+.recall-kept ol { display: grid; gap: 4px; margin-top: 6px; }
+.recall-kept li { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); line-height: 1.4; color: var(--text); }
+.recall-kept strong { font-weight: 620; color: var(--bright); }
 .recall-talk { display: grid; gap: 12px; align-content: start; justify-items: start; }
 .recall-ask { width: fit-content; padding: 9px 14px; border-radius: var(--r-1); background: var(--mine); color: var(--bright); line-height: 1.4; animation: rise .4s var(--out); }
 .recall-ask strong { display: block; font-size: var(--t-small); font-weight: 620; }
@@ -46,6 +50,9 @@ pub fn css() -> str {
 .plate-floor { text-align: center; }
 .plate-floor code { font-size: 1.5rem; color: var(--bright); }
 .plate-floor p { color: var(--muted); }
+/* The newest exchange stays in the slab above. Only the older part sinks. */
+.is-packing .is-kept, .is-lost .is-kept { opacity: 0; }
+.is-packing .is-kept { transition: opacity .25s; }
 .is-lost .plate { filter: grayscale(1); }
 .is-lost .plate-text, .is-lost .plate strong { color: var(--muted); }
 .recall-rail { transition: opacity .2s; }
@@ -105,6 +112,8 @@ pub fn css() -> str {
 }
 @media (min-width: 700px) {
   .recall-top, .recall-top.is-packed { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); min-height: 264px; }
+  .recall-talk { grid-column: 2; grid-row: 1 / span 2; }
+  .recall-top.is-packed { grid-template-rows: auto 1fr; row-gap: 14px; }
   .recall-top:not(.is-packed) { min-height: 190px; align-items: center; column-gap: 32px; }
   .recall-top:not(.is-packed) .recall-talk { justify-items: end; }
 }

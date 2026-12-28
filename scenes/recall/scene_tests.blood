@@ -30,7 +30,7 @@ test "the whole story: compact, lose, search, fall, answer" {
     assert press(mut s, .Compact, mut cmds)
     assert !press(mut s, .Compact, mut cmds)
     play(mut s, mut cmds, 6000)
-    assert reply(s).contains("That detail is gone")
+    assert reply(s).contains("That detail fell out")
     assert press(mut s, .Try(0), mut cmds)
     assert html(s).contains("e#117")
     assert press(mut s, .Fall(117), mut cmds)
@@ -40,6 +40,23 @@ test "the whole story: compact, lose, search, fall, answer" {
     assert reply(s).contains("$$45")
     assert press(mut s, .Again, mut cmds)
     assert s.dig.phase == .Whole
+}
+
+test "the newest exchange stays in view under the summary" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = seen(mut cmds)
+    assert !html(s).contains("recall-kept")
+    let _ = press(mut s, .Compact, mut cmds)
+    // From the first moment of the compaction to its end.
+    for _ in 0..2 {
+        let h = html(s)
+        let top = h[h.find("recall-kept") ?? h.len()..h.find("recall-pit") ?? h.len()]
+        assert top.contains("Show the discount on its own line in the cart.")
+        assert top.contains("Done. The discount has its own line above the total.")
+        assert !top.contains("Coupon codes now work in lower case too.")
+        play(mut s, mut cmds, 6000)
+    }
+    assert s.dig.phase == .Packed
 }
 
 test "a search without a match says so and offers words that match" {

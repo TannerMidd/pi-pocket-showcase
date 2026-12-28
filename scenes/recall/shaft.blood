@@ -108,6 +108,7 @@ uniform vec4 u_box;
 uniform float u_cam;
 uniform float u_time;
 uniform float u_floor;
+uniform float u_kept;
 uniform vec4 u_hits[2];
 out float v_d;
 out float v_a;
@@ -145,6 +146,8 @@ void main() {
   v_side = abs(cos(t));
   float away = smoothstep(-1.15, -0.1, d) * exp(-max(d, 0.0) * 0.085);
   v_a = (z < -0.01 || z > u_floor + 0.05) ? 0.0 : away * mix(0.16, 0.42, main_) + ground * 0.6 * away;
+  // What the compaction kept is not down here.
+  if (z < u_kept - 0.01) v_a = 0.0;
   if (hit > 0.5) v_a = max(away, 0.55);
   vec2 c = p / u_size * 2.0 - 1.0;
   gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
@@ -349,6 +352,7 @@ pub fn Shaft.paint(mut t: Shaft, d: Dig, cam: f32, calm: bool, dpr: f32, mut cmd
     g.uniform_4f("u_box", std.f32.max(t.w * 0.56, 300.0), v - NEAR_Y + 16.0, (t.h - v) * 1.5, 0.0)
     g.uniform_1f("u_cam", cam)
     g.uniform_1f("u_floor", d.all.len().to_f32())
+    g.uniform_1f("u_kept", if d.phase == .Packed && d.open < 0 { KEPT.to_f32() } else { 0.0 })
     g.uniform_1f("u_warm", t.warm * t.alive)
     g.uniform_1f("u_light", light)
     color(mut g, "u_cold", p.muted)
@@ -356,7 +360,9 @@ pub fn Shaft.paint(mut t: Shaft, d: Dig, cam: f32, calm: bool, dpr: f32, mut cmd
     color(mut g, "u_hot", if t.up { hot } else { p.muted })
     let hits: Vec<f32> = []
     if d.phase == .Packed && d.open < 0 {
-        for i in d.first..std.num.min(d.hits.len(), d.first + PAGE) { hits.push(d.hits[i].to_f32()) }
+        for i in d.first..std.num.min(d.hits.len(), d.first + PAGE) {
+            if !d.in_context(d.hits[i].to_u64()) { hits.push(d.hits[i].to_f32()) }
+        }
     }
     if d.open >= 0 { hits.push(d.open.to_f32()) }
     hits.reserve(8)
