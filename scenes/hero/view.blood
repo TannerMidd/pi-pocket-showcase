@@ -177,7 +177,7 @@ priv fn call(t: Turn, mut v: web.View<Msg>) {
                 kit.diff(mut v, lines)
             }
         }
-        .Test => kit.step(mut v, mark, "bash", t.text, if done { "3 passed" } else { "" }),
+        .Test => kit.step(mut v, mark, "bash", t.text, if done { "3 passed · 0.1s" } else { "" }),
         _ => kit.step(mut v, mark, "read", t.text, if done { "3 lines" } else { "" }),
     }
 }

@@ -61,7 +61,7 @@ pub fn message<M: std.Storable>(mut v: web.View<M>, m: Message) {
             v.class("person-head")
             v.span { v =>
                 v.class("avatar")
-                if !m.tone.is_empty() { v.style_attr("--who:var(${m.tone})") }
+                if !m.tone.is_empty() { v.style_attr("--who:var(${m.tone});--face:color-mix(in srgb,var(${m.tone}) var(--tint),transparent)") }
                 v.aria_hidden()
                 v.text(m.initials)
             }

@@ -13,6 +13,7 @@ with `Theme.surface` and `Theme.palette`.
 |---|---|---|---|---|---|---|
 | `mine` | #212329 | #211e1b | #3f4643 | #1e332e | #bdd1f7 | a person's message |
 | `mine_edge` | #34363c | #211e1b | #3f4643 | #1e332e | #bdd1f7 | its border |
+| `face` | #523633 | #44392a | #45504c | #223f34 | #b6cbf7 | the avatar in the message of the first person |
 | `queue` | #1d1f24 | #292522 | #302f2e | #141620 | #e9ebf0 | a waiting message |
 | `queue_edge` | #2a2c32 | #3b3732 | #3b3835 | #22252f | #dde0e6 | its border |
 | `box` | #23252a | #292522 | #353431 | #1a1d27 | #dce0e8 | the message box at rest |
@@ -25,7 +26,8 @@ with `Theme.surface` and `Theme.palette`.
 | `row_on` | #24272c | #292522 | #373532 | #1c1f28 | #e4e7ee | the row of controls |
 | `row_line_on` | #2e3137 | #292522 | #3f3c38 | #272c34 | #d8dce4 | the line over the row |
 | `send_on` | #32353a | #302c29 | #433f3a | #2a2f38 | #d8dae3 | the send button with no text |
-| `chip` | #2c2e34 | #292522 | #3d3a36 | #222730 | #dee0e7 | the model, and the way to send |
+| `chip` | #2c2e34 | #292522 | #3d3a36 | #222730 | #dee0e7 | the model |
+| `mode` | #2c2e34 | #36312d | #3d3a36 | #222730 | #dee0e7 | the way to send while Pi works, at 390 px |
 | `here` | #432c2a | #393125 | #2d3735 | #11291f | #adc5f0 | the chosen place in the bottom navigation |
 | `stop` | #3b2934 | #42322f | #4e3a38 | #133226 | #e0c9d3 | the stop button |
 | `fill` | #ff7455 | #d0a463 | #85b7ab | #4bc76c | #57a2ff | the send button with text |

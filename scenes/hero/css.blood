@@ -24,7 +24,7 @@ pub fn css() -> str {
 .hero-desktop { --u: .72px; height: 270px; margin-inline: 4px; }
 .hero-desktop .dock, .hero-desktop .status, .hero-desktop .bar-back { display: none; }
 .hero-desktop .chat { padding-bottom: 84px; }
-.hero-phone { height: 720u; margin-top: -84px; }
+.hero-phone { height: 729u; margin-top: -84px; }
 .win { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; min-height: 0; }
 .win > .rail, .win > .list { display: none; }
 .win-main { container: app / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }

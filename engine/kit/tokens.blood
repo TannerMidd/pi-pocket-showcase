@@ -141,9 +141,10 @@ pub fn Theme.palette(t: Theme) -> Palette {
 /// table, and a test holds the two together.
 @derive(Eq, Show)
 pub struct Surface {
-    /// A person's message, and its border.
+    /// A person's message, its border, and the avatar of the visitor in it.
     pub mine: u32
     pub mine_edge: u32
+    pub face: u32
     /// A message that waits over the box.
     pub queue: u32
     pub queue_edge: u32
@@ -160,8 +161,9 @@ pub struct Surface {
     pub row_on: u32
     pub row_line_on: u32
     pub send_on: u32
-    /// The model, and the way to send.
+    /// The model, and the way to send on a phone.
     pub chip: u32
+    pub mode: u32
     /// The chosen place in the navigation.
     pub here: u32
     /// The stop button.
@@ -171,42 +173,42 @@ pub struct Surface {
 pub fn Theme.surface(t: Theme) -> Surface {
     match t {
         .Pocket => Surface {
-            mine: 0x212329, mine_edge: 0x34363c, queue: 0x1d1f24, queue_edge: 0x2a2c32,
+            mine: 0x212329, mine_edge: 0x34363c, face: 0x523633, queue: 0x1d1f24, queue_edge: 0x2a2c32,
             box: 0x23252a, box_edge: 0x33353b, row: 0x1f2125, row_line: 0x2a2c30, send: 0x2d3034,
             box_on: 0x2a2d32, box_edge_on: 0xa65848, row_on: 0x24272c, row_line_on: 0x2e3137, send_on: 0x32353a,
-            chip: 0x2c2e34, here: 0x432c2a, stop: 0x3b2934,
+            chip: 0x2c2e34, mode: 0x2c2e34, here: 0x432c2a, stop: 0x3b2934,
         },
         .Lantern => Surface {
-            mine: 0x211e1b, mine_edge: 0x211e1b, queue: 0x292522, queue_edge: 0x3b3732,
+            mine: 0x211e1b, mine_edge: 0x211e1b, face: 0x44392a, queue: 0x292522, queue_edge: 0x3b3732,
             box: 0x292522, box_edge: 0x393631, row: 0x292522, row_line: 0x292522, send: 0x302c29,
             box_on: 0x292522, box_edge_on: 0x48443e, row_on: 0x292522, row_line_on: 0x292522, send_on: 0x302c29,
-            chip: 0x292522, here: 0x393125, stop: 0x42322f,
+            chip: 0x292522, mode: 0x36312d, here: 0x393125, stop: 0x42322f,
         },
         .Gruvbox => Surface {
-            mine: 0x3f4643, mine_edge: 0x3f4643, queue: 0x302f2e, queue_edge: 0x3b3835,
+            mine: 0x3f4643, mine_edge: 0x3f4643, face: 0x45504c, queue: 0x302f2e, queue_edge: 0x3b3835,
             box: 0x353431, box_edge: 0x4e4a41, row: 0x32312f, row_line: 0x3b3935, send: 0x3f3c37,
             box_on: 0x3c3935, box_edge_on: 0x65847b, row_on: 0x373532, row_line_on: 0x3f3c38, send_on: 0x433f3a,
-            chip: 0x3d3a36, here: 0x2d3735, stop: 0x4e3a38,
+            chip: 0x3d3a36, mode: 0x3d3a36, here: 0x2d3735, stop: 0x4e3a38,
         },
         .Hackerman => Surface {
-            mine: 0x1e332e, mine_edge: 0x1e332e, queue: 0x141620, queue_edge: 0x22252f,
+            mine: 0x1e332e, mine_edge: 0x1e332e, face: 0x223f34, queue: 0x141620, queue_edge: 0x22252f,
             box: 0x1a1d27, box_edge: 0x394049, row: 0x161922, row_line: 0x21262f, send: 0x252a33,
             box_on: 0x21252f, box_edge_on: 0x2c864d, row_on: 0x1c1f28, row_line_on: 0x272c34, send_on: 0x2a2f38,
-            chip: 0x222730, here: 0x11291f, stop: 0x133226,
+            chip: 0x232831, mode: 0x232831, here: 0x11291f, stop: 0x133226,
         },
         .Latte => Surface {
-            mine: 0xbdd1f7, mine_edge: 0xbdd1f7, queue: 0xe9ebf0, queue_edge: 0xdde0e6,
+            mine: 0xbdd1f7, mine_edge: 0xbdd1f7, face: 0xb6cbf7, queue: 0xe9ebf0, queue_edge: 0xdde0e6,
             box: 0xdce0e8, box_edge: 0xcdd1db, row: 0xe4e7ee, row_line: 0xd8dce4, send: 0xd8dae3,
             box_on: 0xdce0e8, box_edge_on: 0x587ff4, row_on: 0xe4e7ee, row_line_on: 0xd8dce4, send_on: 0xd8dae3,
-            chip: 0xdee0e7, here: 0xadc5f0, stop: 0xe0c9d3,
+            chip: 0xdee0e7, mode: 0xdee0e7, here: 0xadc5f0, stop: 0xe0c9d3,
         },
     }
 }
 
 /// How a theme draws the parts of a conversation. Lantern has no cards for a person's words, no mark for Pi, and quiet
 /// controls; the other themes share one look. They are variables, so that a device can have another theme than the page.
-priv const LOOK: str = "--plain:0;--pi:block;--prompt-w:fit-content;--act:var(--well);--act-head:var(--head);--act-line:transparent;--mark:transparent;--mark-ok:var(--ok);--tool:var(--muted);--arg:var(--text);--glow:color-mix(in srgb,var(--accent) 16%,transparent);--ask:var(--warn);--code-ink:color-mix(in oklab,var(--accent) 55%,var(--bright));"
-priv const LANTERN_LOOK: str = "--plain:1;--pi:none;--prompt-w:100%;--act:var(--card);--act-head:transparent;--act-line:var(--hair);--mark:var(--raised);--mark-ok:var(--muted);--tool:var(--text);--arg:var(--muted);--glow:transparent;--ask:var(--bright);--code-ink:var(--bright);"
+priv const LOOK: str = "--plain:0;--hair:color-mix(in srgb,var(--bright) 6.8%,transparent);--pi:block;--prompt-w:fit-content;--act:var(--well);--act-head:var(--head);--act-line:transparent;--mark:transparent;--mark-ok:var(--ok);--tool:var(--muted);--arg:var(--text);--glow:color-mix(in srgb,var(--accent) 16%,transparent);--ask:var(--warn);--code-ink:color-mix(in oklab,var(--accent) 55%,var(--bright));"
+priv const LANTERN_LOOK: str = "--plain:1;--hair:color-mix(in srgb,var(--bright) 9.3%,transparent);--pi:none;--prompt-w:100%;--act:var(--card);--act-head:transparent;--act-line:var(--hair);--mark:var(--raised);--mark-ok:var(--muted);--tool:var(--text);--arg:var(--muted);--glow:transparent;--ask:var(--bright);--code-ink:var(--bright);"
 
 /// Color channels from 0 to 1, for shader uniforms.
 pub fn rgb(c: u32) -> (f32, f32, f32) {
@@ -302,6 +304,7 @@ pub fn Theme.vars(t: Theme) -> str {
     push_var(mut out, "bubble-edge", f.mine_edge)
     // For words of the visitor outside a conversation. Lantern has no fill for them there, so it gets a card here.
     push_var(mut out, "mine", if t == .Lantern { p.card } else { f.mine })
+    push_var(mut out, "face", f.face)
     push_var(mut out, "queue", f.queue)
     push_var(mut out, "queue-edge", f.queue_edge)
     push_var(mut out, "box", f.box)
@@ -315,6 +318,7 @@ pub fn Theme.vars(t: Theme) -> str {
     push_var(mut out, "row-line-on", f.row_line_on)
     push_var(mut out, "send-on", f.send_on)
     push_var(mut out, "chip", f.chip)
+    push_var(mut out, "mode", f.mode)
     push_var(mut out, "here", f.here)
     push_var(mut out, "stop", f.stop)
     // Tints that a flat hex cannot give on more than one plane.
@@ -323,8 +327,16 @@ pub fn Theme.vars(t: Theme) -> str {
     push_var(mut out, "add", mix(p.well, p.ok, 0.14))
     push_var(mut out, "del", mix(p.well, p.err, 0.14))
     push_var(mut out, "hold", mix(p.bg, p.warn, 0.12))
-    out.push_str("--hair:color-mix(in srgb,var(--bright) 9%,transparent);--hair-2:color-mix(in srgb,var(--bright) 15%,transparent);")
+    out.push_str("--hair-2:color-mix(in srgb,var(--bright) 15%,transparent);")
     out.push_str(if t == .Lantern { LANTERN_LOOK } else { LOOK })
+    // The app gives the avatar in a message as much of the person's color as the words on it can bear.
+    out.push_str(match t {
+        .Pocket => "--tint:22%;--tint-ink:41%;",
+        .Lantern => "--tint:20%;--tint-ink:100%;",
+        .Gruvbox => "--tint:8%;--tint-ink:40%;",
+        .Hackerman => "--tint:8%;--tint-ink:40%;",
+        .Latte => "--tint:4%;--tint-ink:15%;",
+    })
     std.text.from_utf8_lossy(out.view_of())
 }
 

@@ -80,7 +80,7 @@ priv const DEVICE_CSS: str = r#"
 .dev { --u: 1px; position: relative; font-size: 15u; line-height: 1.56; color: var(--text); }
 .screen { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--bg); container: app / inline-size; }
 .phone { width: 404u; height: 760u; padding: 7u; border-radius: 45u; background: #000; box-shadow: 0 0 0 1px color-mix(in srgb, #fff 26%, #000), 0 40px 90px -30px rgb(0 0 0 / .8); }
-.phone .screen { border-radius: 38u; padding: 27u 0 8u; }
+.phone .screen { border-radius: 38u; padding: 27u 0 17u; }
 .phone .screen::before { content: ""; position: absolute; inset: 0 0 auto; height: 27u; background: radial-gradient(circle at 50% 56%, #000 5u, transparent 5.6u); }
 /* A phone on a phone: almost as wide as the window, at the app's own size, and never narrower than 344 of its pixels. */
 .phone.is-fit { --wide-as: min(404px, calc(100vw - 20px)); --u: min(1px, calc((100vw - 34px) / 344)); --field: 16px; width: var(--wide-as); margin-inline: calc(50% - var(--wide-as) / 2); }
@@ -201,20 +201,22 @@ priv const DEVICE_CSS: str = r#"
 priv const CHAT_CSS: str = r#"
 .turn { animation: rise .42s var(--out) both; min-width: 0; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-.person { justify-self: end; width: var(--prompt-w); max-width: calc(88% + 12% * var(--plain)); padding: calc(12 * var(--u) * (1 - var(--plain))) calc(15 * var(--u) * (1 - var(--plain))) calc(14 * var(--u) * (1 - var(--plain))) calc((15 + 3 * var(--plain)) * var(--u)); border-radius: var(--r-card) var(--r-card) var(--r-tag) var(--r-card); border-left: calc(2px * var(--plain)) solid color-mix(in srgb, var(--accent) 50%, transparent); background: var(--bubble); box-shadow: inset 0 0 0 1px var(--bubble-edge); font-size: 15.6u; color: var(--bright); }
-.person .avatar { font-size: 9.5u; background: color-mix(in srgb, var(--who) 22%, transparent); color: color-mix(in oklab, var(--who) 41%, var(--bright)); }
-.person-head { display: flex; align-items: center; gap: 8u; margin-bottom: 5u; font-size: 13.5u; line-height: 22u; }
+.person { justify-self: end; width: var(--prompt-w); max-width: calc(88% + 12% * var(--plain)); padding: calc((12 - 10 * var(--plain)) * var(--u)) calc(15 * var(--u) * (1 - var(--plain))) calc((14 - 11 * var(--plain)) * var(--u)) calc((15 + 1 * var(--plain)) * var(--u)); border-radius: var(--r-card) var(--r-card) var(--r-tag) var(--r-card); border-left: calc(2px * var(--plain)) solid color-mix(in srgb, var(--accent) 50%, transparent); background: var(--bubble); box-shadow: inset 0 0 0 1px var(--bubble-edge); font-size: calc((15.6 - .6 * var(--plain)) * var(--u)); line-height: calc((24.3 + 1.2 * var(--plain)) * var(--u)); color: var(--bright); }
+.person .avatar { font-size: 9.5u; background: var(--face); color: color-mix(in oklab, var(--who) var(--tint-ink), var(--bright)); }
+.person-head { display: flex; align-items: center; gap: 8u; margin-bottom: calc((6 - 2 * var(--plain)) * var(--u)); font-size: 13.5u; line-height: 22u; }
 .person-head strong { font-weight: 650; }
 .person-time { margin-left: auto; padding-left: 12u; font-size: 12u; color: color-mix(in srgb, var(--bright) 74%, var(--bubble)); white-space: nowrap; }
 .pi { display: grid; grid-template-columns: calc(20 * var(--u) * (1 - var(--plain))) minmax(0, 1fr); font-size: 16u; letter-spacing: -.008em; color: var(--bright); }
-.pi > p { grid-column: 2; }
+.pi > p { grid-column: 2; text-wrap: pretty; }
 .pi-mark { display: var(--pi); font: 600 22u/1.1 Georgia, "Times New Roman", serif; color: var(--accent); }
 .pi.is-live p > :last-child::after { content: ""; display: inline-block; width: .5em; height: 1em; margin-left: 3px; vertical-align: -.14em; background: var(--accent); }
 .turn p code { padding: 2u 5u; border-radius: var(--r-tag); background: var(--head); color: var(--code-ink); font-size: 12.5u; }
 .turn p strong { font-weight: 650; }
-.answer { display: flex; align-items: center; gap: 24u; margin-top: -8u; font-size: 12u; font-weight: 500; line-height: 26u; color: var(--soft); }
-.answer span { display: flex; align-items: center; gap: 6u; white-space: nowrap; }
-.answer span:first-child { margin-right: -8u; font-weight: 400; color: var(--muted); }
+.answer { display: flex; align-items: center; gap: 2u; margin-top: -10u; font-size: 12u; font-weight: 500; line-height: 26u; color: var(--soft); white-space: nowrap; }
+.answer > .ico { width: 16u; height: 16u; margin: 0 7u; }
+.answer span { display: flex; align-items: center; gap: 6u; padding: 0 6u; }
+.answer span .ico { width: 16u; height: 16u; }
+.answer span:first-child { padding: 0 8u 0 0; font-weight: 400; color: var(--muted); }
 
 /* A group of calls. Lantern draws it as one quiet box, the other themes as a head on a dark well. */
 .act { border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--act-line); overflow: hidden; }
@@ -232,7 +234,7 @@ priv const CHAT_CSS: str = r#"
 .act[open] .act-chev { transform: rotate(90deg); }
 .act.is-many .act-chev { order: 1; }
 .act:not([open]) { box-shadow: none; }
-.act:not([open]) summary { gap: 8u; min-height: 32u; padding: 0; }
+.act:not([open]) summary { gap: 8u; min-height: calc((40 - 8 * var(--plain)) * var(--u)); padding: 0; }
 .act:not([open]) .act-name { flex: 0 1 auto; }
 .act:not([open]) .act-chev { order: -1; }
 .act:not([open]) summary > .ico { display: none; }
@@ -332,7 +334,7 @@ priv const CHAT_CSS: str = r#"
 .box-model, .mode-one { display: flex; }
 .box-model .ico, .mode-one .ico { width: 12u; height: 12u; transform: rotate(90deg); color: var(--soft); }
 .is-busy .box-model .ico { display: none; }
-.mode-one { gap: 4u; padding: 0 8u 0 12u; background: var(--chip); font-size: 12.5u; }
+.mode-one { gap: 4u; padding: 0 8u 0 12u; background: var(--mode); font-size: 12.5u; }
 .mode-pick { position: relative; }
 .mode-pick .mode-one { min-height: 36px; }
 .mode-one[aria-expanded="true"] .ico { transform: rotate(-90deg); }
@@ -357,7 +359,7 @@ priv const CHAT_CSS: str = r#"
 /* While Pi works, a narrow box has room for the microphone or the send button, as in the app. */
 .is-busy:not(.is-filled) .composer-send, .is-busy.is-filled .box-mic { display: none; }
 @container app (min-width: 600px) {
-  .person { max-width: calc(76% + 24% * var(--plain)); padding-inline: 18u calc(18 * var(--u) * (1 - var(--plain))); font-size: 15u; line-height: 24u; }
+  .person { max-width: calc(76% + 24% * var(--plain)); padding-inline: calc((18 - 2 * var(--plain)) * var(--u)) calc(18 * var(--u) * (1 - var(--plain))); font-size: 15u; line-height: 24u; }
   .person-head { margin-bottom: 6u; font-size: 11.5u; line-height: 20u; }
   .person-head .avatar { width: 20u; height: 20u; }
   .person-time { font-size: 11u; }
