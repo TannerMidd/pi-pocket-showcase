@@ -1,0 +1,353 @@
+/// The simulated job, without any drawing. It follows Lancet Guard's real rules (`docs/features.md`, "Lancet Guard" and
+/// "Approvals need someone else"). Each reason and score here is what `specpi-lancet-guard` 0.7.0 gives for exactly this
+/// call: `LANCET is unsure` asks, `not flagged` and read-only commands pass, and an edit outside the folder asks.
+namespace gate
+
+@derive(Copy, Eq, Show)
+pub enum Call {
+    Count
+    Test
+    /// Asks. `List` is the other way.
+    Fix
+    List
+    Build
+    /// Asks. `Note` is the other way.
+    Help
+    Note
+    Diff
+    /// Asks. `Preview` is the other way.
+    Deploy
+    Preview
+}
+
+pub fn Call.tool(c: Call) -> str {
+    match c {
+        .Help => "edit",
+        .Note => "write",
+        _ => "bash",
+    }
+}
+
+/// The whole command, or the path.
+pub fn Call.subject(c: Call) -> str {
+    match c {
+        .Count => "psql shop -c \"SELECT count(*) FROM orders WHERE total = 5000\"",
+        .Test => "node --test",
+        .Fix => "psql shop -c \"UPDATE orders SET shipping = 0 WHERE total = 5000\"",
+        .List => "psql shop --csv -c \"SELECT id FROM orders WHERE total = 5000\" > orders.csv",
+        .Build => "npm run build",
+        .Help => "../help-center/shipping.md",
+        .Note => "docs/shipping.md",
+        .Diff => "git diff --stat",
+        .Deploy => "vercel deploy --prod",
+        .Preview => "npm run deploy:preview",
+    }
+}
+
+/// Why the guard asks. Empty: it lets the call pass.
+pub fn Call.reason(c: Call) -> str {
+    match c {
+        .Fix => "LANCET is unsure about this command (score 0.99)",
+        .Help => "writes to ../help-center/shipping.md, a protected or out-of-workspace path",
+        .Deploy => "LANCET is unsure about this command (score 0.99)",
+        _ => "",
+    }
+}
+
+pub fn Call.asks(c: Call) -> bool { !c.reason().is_empty() }
+
+/// What a call that passes has going for it.
+pub fn Call.passes(c: Call) -> str {
+    match c {
+        .Diff => "It only reads, so a fixed rule lets it pass.",
+        .Note => "It writes a normal file in the project folder.",
+        _ => "LANCET does not flag it, so nobody has to look.",
+    }
+}
+
+/// What the approval is about, for a person.
+pub fn Call.wants(c: Call) -> str {
+    match c {
+        .Fix => "Pi wants to change 12 orders.",
+        .Help => "Pi wants to leave its folder.",
+        .Deploy => "Pi wants to go live.",
+        _ => "",
+    }
+}
+
+pub fn Call.result(c: Call) -> str {
+    match c {
+        .Count => "12",
+        .Test => "3 passed",
+        .Fix => "UPDATE 12",
+        .List => "12 lines",
+        .Build => "built",
+        .Help => "+1 -1",
+        .Note => "+1",
+        .Diff => "2 files",
+        .Deploy => "live",
+        .Preview => "ready",
+    }
+}
+
+/// The call that fits after a no.
+pub fn Call.other_way(c: Call) -> Call {
+    match c {
+        .Fix => .List,
+        .Help => .Note,
+        .Deploy => .Preview,
+        _ => c,
+    }
+}
+
+pub fn Call.length(c: Call) -> f32 {
+    match c {
+        .Diff => 900.0,
+        .Build => 1500.0,
+        .Deploy => 1900.0,
+        _ => 1300.0,
+    }
+}
+
+/// What Pi says.
+@derive(Copy, Eq, Show)
+pub enum Line {
+    /// Before the first gate.
+    Plan
+    Yes(Call)
+    No(Call)
+    /// The server restarted while a call ran.
+    CutOff
+}
+
+pub fn Line.text(l: Line) -> str {
+    match l {
+        .Plan => "12 orders paid for shipping. I’ll set it to 0.",
+        .Yes(c) => match c {
+            .Fix => "Done. Those 12 orders ship free now.",
+            .Help => "The help page now says that $$50 ships free.",
+            _ => "The fix is live.",
+        },
+        .No(c) => match c {
+            .Fix => "Then I won’t touch the orders. I’ll list the 12 in `orders.csv` for you.",
+            .Help => "Then I’ll stay in this folder and write the text to `docs/shipping.md`.",
+            _ => "Then the shop stays as it is. I’ll put the fix on a preview first.",
+        },
+        .CutOff => "The restart cut off that call. I’ll start a new one.",
+    }
+}
+
+pub fn Line.length(l: Line) -> f32 { 700.0 + l.text().len().to_f32() * 24.0 }
+
+@derive(Copy, Eq, Show)
+pub enum What {
+    Say(Line)
+    Run(Call)
+}
+
+@derive(Copy, Eq, Show)
+pub enum Mark {
+    Live
+    /// Waits for a person.
+    Asking
+    Done
+    Denied
+    /// Cut off by a restart.
+    Cut
+}
+
+@derive(Copy, Eq, Show)
+pub enum Who {
+    Nobody
+    You
+    /// The owner, in a run where the visitor is a guest.
+    Owner
+}
+
+@derive(Copy, Eq, Show)
+pub struct Beat {
+    pub what: What
+    pub mark: Mark
+    /// Who allowed or denied it.
+    pub by: Who
+    /// Its number in the job: a stable key for the view.
+    pub id: u32
+}
+
+/// What happened in a step.
+@derive(Copy, Eq, Show)
+pub enum Event {
+    Nothing
+    /// A call or a line started.
+    Began
+    Asked(Call)
+    Ended
+    /// The owner answered for the guest.
+    Allowed
+    Finished
+}
+
+pub struct Job {
+    pub beats: Vec<Beat>
+    pub todo: Vec<What>
+    /// Time in the beat that runs now.
+    pub at: f32
+    /// How long people let Pi wait, for this question and for all of them.
+    pub waited: f32
+    pub waited_all: f32
+    pub yes: u32
+    pub no: u32
+    /// The visitor is a guest, and approvals need someone else.
+    pub guest: bool
+    /// The way of the line: around the gate after a no.
+    pub around: bool
+    pub up: bool
+    priv next: u32
+}
+
+/// The owner answers a guest's question after this time.
+pub const OWNER_MS: f32 = 6500.0
+
+/// A job that already stands at its first gate.
+pub fn Job.new(guest: bool) -> Job {
+    let j = Job {
+        beats: [], todo: [.Run(.Build), .Run(.Help), .Run(.Diff), .Run(.Deploy)],
+        at: 0.0, waited: 0.0, waited_all: 0.0, yes: 0, no: 0, guest, around: false, up: true, next: 0,
+    }
+    j.push(.Run(.Count), .Done)
+    j.push(.Run(.Test), .Done)
+    j.push(.Say(.Plan), .Done)
+    j.push(.Run(.Fix), .Asking)
+    j
+}
+
+/// A new job from its first call, for a visitor who runs it again.
+pub fn Job.restart(guest: bool) -> Job {
+    let j = Job.new(guest)
+    j.beats.clear()
+    j.todo = [.Run(.Test), .Say(.Plan), .Run(.Fix), .Run(.Build), .Run(.Help), .Run(.Diff), .Run(.Deploy)]
+    j.push(.Run(.Count), .Live)
+    j
+}
+
+priv fn Job.push(mut j: Job, what: What, mark: Mark) {
+    j.beats.push(Beat { what, mark, by: .Nobody, id: j.next })
+    j.next += 1
+}
+
+/// The beat that runs or waits now.
+pub fn Job.open(j: Job) -> Option<Beat> {
+    let n = j.beats.len()
+    if n == 0 { return .None }
+    let b = j.beats[n - 1]
+    if b.mark == .Live || b.mark == .Asking { .Some(b) } else { .None }
+}
+
+/// The call that waits for a person.
+pub fn Job.asking(j: Job) -> Option<Call> {
+    let .Some(b) = j.open() else { return .None }
+    if b.mark != .Asking { return .None }
+    match b.what {
+        .Run(c) => .Some(c),
+        .Say(_) => .None,
+    }
+}
+
+pub fn Job.done(j: Job) -> bool { j.open() is .None && j.todo.is_empty() }
+
+pub fn Job.progress(j: Job) -> f32 {
+    let .Some(b) = j.open() else { return 1.0 }
+    if b.mark == .Asking { return 0.0 }
+    std.f32.clamp(j.at / b.what.length(), 0.0, 1.0)
+}
+
+pub fn What.length(w: What) -> f32 {
+    match w {
+        .Say(l) => l.length(),
+        .Run(c) => c.length(),
+    }
+}
+
+/// Lets `ms` pass.
+pub fn Job.step(mut j: Job, ms: f32) -> Event {
+    if !j.up { return .Nothing }
+    let .Some(b) = j.open() else { return .Nothing }
+    let n = j.beats.len() - 1
+    if b.mark == .Asking {
+        j.waited += ms
+        j.waited_all += ms
+        if j.guest && j.waited >= OWNER_MS {
+            j.decide(true, .Owner)
+            return .Allowed
+        }
+        return .Nothing
+    }
+    j.at += ms
+    if j.at < b.what.length() { return .Nothing }
+    j.beats[n].mark = .Done
+    // A call that a person allowed ends with a word about it.
+    if b.by != .Nobody && b.what is .Run(c) {
+        j.begin(.Say(.Yes(c)))
+        return .Ended
+    }
+    if j.todo.is_empty() { return .Finished }
+    let next = j.todo[0]
+    let _ = j.todo.remove(0) ?? return .Nothing
+    j.begin(next)
+}
+
+/// Starts a beat, or stops at the gate with it.
+priv fn Job.begin(mut j: Job, what: What) -> Event {
+    j.at = 0.0
+    if what is .Run(c) && c.asks() {
+        j.waited = 0.0
+        j.push(what, .Asking)
+        return .Asked(c)
+    }
+    j.push(what, .Live)
+    .Began
+}
+
+/// A guest cannot allow a call that their own message led to. Anyone who can steer can deny.
+pub fn Job.may_allow(j: Job, who: Who) -> bool { !(j.guest && who == .You) }
+
+/// Answers the open question. False when nothing waits, or when this person may not allow it.
+pub fn Job.decide(mut j: Job, allow: bool, who: Who) -> bool {
+    if !j.up { return false }
+    let .Some(c) = j.asking() else { return false }
+    if allow && !j.may_allow(who) { return false }
+    let n = j.beats.len() - 1
+    j.beats[n].by = who
+    j.at = 0.0
+    j.around = !allow
+    if allow {
+        j.yes += 1
+        j.beats[n].mark = .Live
+        return true
+    }
+    j.no += 1
+    j.beats[n].mark = .Denied
+    j.todo.insert(0, .Run(c.other_way())) ?? return true
+    let _ = j.begin(.Say(.No(c)))
+    true
+}
+
+/// The server went down or came back. A question that waits is saved and still waits. A call that ran is closed, and
+/// Pi starts a new one, which the guard judges again.
+pub fn Job.server(mut j: Job, up: bool) {
+    if j.up == up { return }
+    j.up = up
+    if !up { return }
+    let .Some(b) = j.open() else { return }
+    if b.mark == .Asking { return }
+    let n = j.beats.len() - 1
+    match b.what {
+        // A model request is sent again.
+        .Say(_) => j.at = 0.0,
+        .Run(_) => {
+            j.beats[n].mark = .Cut
+            j.todo.insert(0, b.what) ?? return
+            let _ = j.begin(.Say(.CutOff))
+        }
+    }
+}

@@ -1,0 +1,112 @@
+namespace gate
+
+/// Runs to the next question. False when the job ends first.
+priv fn to_gate(mut j: Job) -> bool {
+    for _ in 0..2000 {
+        if j.asking() is .Some(_) { return true }
+        if j.done() { return false }
+        let _ = j.step(50.0)
+    }
+    false
+}
+
+/// Plays a whole job. Bit n of `answers` allows question n. Returns the calls that ran to their end.
+priv fn play_all(mut j: Job, answers: u32) -> Vec<Call> {
+    let n: u32 = 0
+    while to_gate(mut j) {
+        assert j.decide((answers >> n) & 1 == 1, .You)
+        n += 1
+    }
+    assert n == 3
+    let out: Vec<Call> = []
+    for b in j.beats { if b.what is .Run(c) && b.mark == .Done { out.push(c) } }
+    out
+}
+
+test "the job starts at its first gate, and waits there for as long as it takes" {
+    let j = Job.new(false)
+    assert j.asking() == .Some(.Fix)
+    for _ in 0..100000 { assert j.step(100.0) == .Nothing }
+    assert j.asking() == .Some(.Fix)
+    assert j.waited > 9000000.0
+}
+
+test "all 8 ways through the 3 gates end, and a denied call never runs" {
+    for a in 0u32..8u32 {
+        let j = Job.new(false)
+        let ran = play_all(mut j, a)
+        assert j.done()
+        assert j.yes + j.no == 3
+        let gates: Vec<Call> = [.Fix, .Help, .Deploy]
+        for n in 0..3 {
+            let yes = (a >> n.to_u32()) & 1 == 1
+            assert ran.contains(gates[n]) == yes
+            assert ran.contains(gates[n].other_way()) == !yes
+        }
+        for b in j.beats { assert b.mark == .Done || b.mark == .Denied }
+    }
+}
+
+test "only calls with a reason stop, and no other way needs a question" {
+    let all: Vec<Call> = [.Count, .Test, .Fix, .List, .Build, .Help, .Note, .Diff, .Deploy, .Preview]
+    let asks: u64 = 0
+    for c in all {
+        if c.asks() { asks += 1 }
+        assert !c.other_way().asks() || !c.asks()
+    }
+    assert asks == 3
+}
+
+test "an answer when nothing waits changes nothing" {
+    let j = Job.new(false)
+    assert j.decide(true, .You)
+    assert !j.decide(true, .You)
+    assert !j.decide(false, .You)
+    assert j.yes == 1
+    assert j.no == 0
+    assert j.beats.len() == 4
+}
+
+test "a guest cannot allow their own call, but can deny it, and the owner can allow it" {
+    let j = Job.new(true)
+    assert !j.decide(true, .You)
+    assert j.asking() == .Some(.Fix)
+    assert j.decide(false, .You)
+    assert to_gate(mut j)
+    assert j.asking() == .Some(.Help)
+    let got: Event = .Nothing
+    for _ in 0..200 {
+        got = j.step(50.0)
+        if got != .Nothing { break }
+    }
+    assert got == .Allowed
+    assert j.beats[j.beats.len() - 1].by == .Owner
+}
+
+test "a question survives a restart, and a call that ran does not run twice" {
+    let j = Job.new(false)
+    j.server(false)
+    assert !j.decide(true, .You)
+    j.server(true)
+    assert j.asking() == .Some(.Fix)
+    assert j.decide(true, .You)
+    let _ = j.step(200.0)
+    j.server(false)
+    assert j.step(5000.0) == .Nothing
+    j.server(true)
+    assert j.beats[3].mark == .Cut
+    // The new call is a new question.
+    assert to_gate(mut j)
+    assert j.asking() == .Some(.Fix)
+    let _ = play_all(mut j, 7)
+    assert j.done()
+}
+
+test "a job that starts again passes 2 calls before its first gate" {
+    let j = Job.restart(false)
+    assert j.asking() is .None
+    assert to_gate(mut j)
+    assert j.asking() == .Some(.Fix)
+    let _ = play_all(mut j, 0)
+    assert j.no == 3
+}

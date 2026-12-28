@@ -1,7 +1,101 @@
 namespace gate
 
-test "the server's HTML has the heading" {
+priv fn play(mut s: State, mut cmds: web.Cmds<Msg>, ms: u32) {
+    let left = ms
+    while left > 0 {
+        let _ = host(mut s, web.HostEvent.decode(1, 901, "0,50,1,1440,900,0"), mut cmds)
+        left = left.saturating_sub(50)
+    }
+}
+
+priv fn open(mut cmds: web.Cmds<Msg>) -> State {
+    let s = new("")
+    init(mut s, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "1,1"), mut cmds)
+    s
+}
+
+priv fn press(mut s: State, m: Msg, mut cmds: web.Cmds<Msg>) -> bool { on(mut s, m, web.Event.empty(), mut cmds) }
+
+/// A hand on the card at `x`, with the button down or up.
+priv fn hand(mut s: State, m: Msg, x: i64, down: bool, mut cmds: web.Cmds<Msg>) -> bool {
+    let b: u32 = if down { 1 } else { 0 }
+    on(mut s, m, web.Event.text(10, "0,0,$x,300,300,300,1,$b,0"), mut cmds)
+}
+
+test "the server's HTML has the heading and the whole question" {
     let v = web.View.new<Msg>()
     draw(new(""), mut v)
-    assert v.render_html(.Static).contains("<h2")
+    let html = v.render_html(.Static)
+    assert html.contains("<h2")
+    assert html.contains("Lancet Guard asks before this bash call")
+    assert html.contains("LANCET is unsure about this command (score 0.99)")
+    assert html.contains("UPDATE orders SET shipping = 0 WHERE total = 5000")
+}
+
+test "a second press does not answer the next question" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    assert press(mut s, .Allow, mut cmds)
+    for _ in 0..400 {
+        if s.job.asking() is .Some(_) { break }
+        let _ = press(mut s, .Allow, mut cmds)
+        play(mut s, mut cmds, 50)
+    }
+    assert s.job.asking() == .Some(.Help)
+    assert !press(mut s, .Allow, mut cmds)
+    play(mut s, mut cmds, 400)
+    assert press(mut s, .Deny, mut cmds)
+    assert s.job.yes == 1
+    assert s.job.no == 1
+}
+
+test "a thrown card answers, a short pull does not" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    let _ = hand(mut s, .Grab, 500, true, mut cmds)
+    assert hand(mut s, .Drag, 540, true, mut cmds)
+    assert hand(mut s, .Drop, 540, false, mut cmds)
+    assert s.drag == 0.0
+    assert s.job.asking() == .Some(.Fix)
+    let _ = hand(mut s, .Grab, 500, true, mut cmds)
+    assert hand(mut s, .Drag, 380, true, mut cmds)
+    assert hand(mut s, .Drop, 380, false, mut cmds)
+    assert s.job.no == 1
+    assert around(s)
+}
+
+test "a guest cannot throw a yes" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    assert press(mut s, .Swap, mut cmds)
+    assert s.job.guest
+    for _ in 0..400 {
+        if s.job.asking() is .Some(_) { break }
+        play(mut s, mut cmds, 50)
+    }
+    let _ = hand(mut s, .Grab, 500, true, mut cmds)
+    let _ = hand(mut s, .Drag, 900, true, mut cmds)
+    assert s.drag < 30.0
+    let _ = hand(mut s, .Drop, 900, false, mut cmds)
+    assert s.job.asking() == .Some(.Fix)
+    assert !press(mut s, .Allow, mut cmds)
+    play(mut s, mut cmds, 7000)
+    assert s.job.yes == 1
+}
+
+test "a hand that lost the button lets go" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    let _ = hand(mut s, .Grab, 500, true, mut cmds)
+    let _ = hand(mut s, .Drag, 700, true, mut cmds)
+    let _ = hand(mut s, .Drag, 720, false, mut cmds)
+    assert !s.held
+    assert s.job.asking() == .Some(.Fix)
+}
+
+test "the clock shows minutes" {
+    assert clock(0.0) == "0:00"
+    assert clock(9999.0) == "0:09"
+    assert clock(75000.0) == "1:15"
 }
