@@ -105,6 +105,8 @@ pub fn css() -> str {
 }
 @media (min-width: 700px) {
   .recall-top, .recall-top.is-packed { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); min-height: 264px; }
+  .recall-top:not(.is-packed) { min-height: 190px; align-items: center; column-gap: 32px; }
+  .recall-top:not(.is-packed) .recall-talk { justify-items: end; }
 }
 @media (min-width: 900px) {
   .recall-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 40px; padding: 24px 28px 26px; min-height: 232px; align-items: start; }
