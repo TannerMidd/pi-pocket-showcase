@@ -37,8 +37,8 @@ priv const FRAME_CSS: str = r#"
 .mo-count { flex: none; padding: 9px 18px 11px; border-top: 1px solid var(--edge); font-size: .82rem; color: var(--muted); }
 .mo-none { flex: 1; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 20px; text-align: center; text-wrap: balance; }
 .mo-none strong { font-size: 1.35rem; font-weight: 620; letter-spacing: -.03em; line-height: 1.15; color: var(--bright); overflow-wrap: anywhere; }
-/* Without WebAssembly the list is a plain page: every feature with its description. */
-.mo-launcher.is-page { height: auto; }
+/* Without WebAssembly every feature has its description in the list, and the list scrolls. The launcher has the same
+   size as the running one, so the page does not move when the scene starts. */
 .is-page .mo-field { display: none; }
 .is-page .mo-row { height: auto; min-height: 56px; padding: 12px; display: grid; grid-template-columns: 36px minmax(0, 1fr); cursor: default; }
 .is-page .mo-row.is-on { background: none; box-shadow: none; }
@@ -243,7 +243,7 @@ priv const STAGE_TWO_CSS: str = r#"
 .mo-box p.is-empty { color: var(--muted); }
 
 .mo-hold { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); }
-.mo-hold span { min-width: 11em; padding: 3px 8px; }
+.mo-hold span { min-width: 11em; padding: 3px 8px; border-radius: var(--r-1); background: var(--desk); }
 .mo-hold kbd { padding: 7px 15px; border-radius: 7px; background: var(--raised); box-shadow: 0 4px 0 var(--edge); color: var(--bright); transition: transform .08s, box-shadow .08s, background .1s; }
 .mo-hold kbd.is-down { transform: translateY(4px); box-shadow: 0 0 0 var(--edge); background: var(--accent); color: var(--ink); }
 .mo-wave { display: flex; align-items: center; justify-content: space-between; height: 128px; }
@@ -281,9 +281,7 @@ priv const WIDE_CSS: str = r#"
 /* An unfolded phone and an upright tablet: the list and the stage side by side, in one window. */
 @media (min-width: 700px) and (max-width: 899px) {
   .mo-grid { grid-template: "head head" auto "list say" auto "list stage" auto / 262px minmax(0, 1fr); column-gap: 28px; }
-  .mo-launcher:not(.is-page) { height: 0; min-height: 100%; }
-  .mo-launcher.is-page { align-self: start; }
-  .mo-grid:has(.is-page) { grid-template: "head" "say" "stage" "list" / minmax(0, 1fr); }
+  .mo-launcher { height: 0; min-height: 100%; }
   .mo-say { min-height: 200px; }
   .mo-clock { font-size: 11.4vw; }
   .mo-main > span { font-size: .8rem; }
@@ -297,8 +295,7 @@ priv const WIDE_CSS: str = r#"
   .mo-grid { grid-template: "list head" auto "list say" auto "list stage" auto / minmax(340px, 440px) minmax(0, 1fr); column-gap: clamp(36px, 5vw, 84px); row-gap: 24px; }
   .mo-stage { height: 440px; }
   .mo-v { --u: 1.04px; max-width: 760px; }
-  .mo-launcher:not(.is-page) { height: 0; min-height: 100%; }
-  .mo-launcher.is-page { align-self: start; }
+  .mo-launcher { height: 0; min-height: 100%; }
   .mo-keys { display: flex; }
   .mo-say { min-height: 172px; }
   .mo-v1 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 26px; }

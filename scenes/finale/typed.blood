@@ -77,5 +77,5 @@ pub fn past(raw: str) -> Option<Past> {
 pub fn Past.words(p: Past) -> str {
     let n = p.kills
     let times = if n == 1 { "once" } else if n == 2 { "twice" } else { "$n times" }
-    if p.finished { "You killed the server $times. The run finished anyway." } else { "You killed the server $times. The run is still going." }
+    if p.finished { "You killed the server $times. The run finished anyway." } else { "You killed the server $times. The run is saved." }
 }

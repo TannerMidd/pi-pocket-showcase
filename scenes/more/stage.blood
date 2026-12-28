@@ -232,7 +232,7 @@ priv fn background(t: f32, mut v: web.View<Msg>) {
     let ended = t >= 3000.0
     v.div { v =>
         v.class("mo-talk")
-        v.div { v => v.class(since("", t, 200.0)); kit.step(mut v, .Done, "background", "start", "bg1") }
+        v.div { v => v.class(since("", t, 200.0)); kit.step(mut v, .Done, "background", "start", "1000000") }
         v.div { v => v.class(since("", t, 700.0)); kit.pi_says(mut v, "The build runs. I’ll fix the header while it does.", false) }
         v.div { v => v.class(since("", t, 1300.0)); kit.step(mut v, if t > 2200.0 { .Done } else { .Running }, "edit", "header.css", if t > 2200.0 { "+6 -2" } else { "" }) }
         v.div { v =>
@@ -240,7 +240,7 @@ priv fn background(t: f32, mut v: web.View<Msg>) {
             v.p { v =>
                 v.class("mo-mono")
                 v.span { v => v.class("mo-from"); v.text("[background] ") }
-                v.text("Task bg1 exited with code 0 after 3m 12s.")
+                v.text("Task 1000000 exited with code 0 after 3m 12s.")
             }
         }
         v.div { v => v.class(since("", t, 4000.0)); kit.pi_says(mut v, "The build passes with the new header.", false) }

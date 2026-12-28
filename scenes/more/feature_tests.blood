@@ -51,3 +51,23 @@ test "a new install starts with extensions off, and the words say so" {
     let core: Vec<Feature> = [.Priority, .Forks, .Worktrees, .Changes]
     for f in core { assert f.origin().starts_with("Built in") }
 }
+
+test "the words agree with who may do it, and when it ends" {
+    assert Feature.Forks.about().contains("from a finished reply")
+    assert !Feature.Forks.detail().contains("any reply")
+    assert Feature.Watch.about().contains("up to 10 messages")
+    assert Feature.Watch.origin().contains("Triggers")
+    assert Feature.Pip.about().contains("the owner’s assistant")
+    assert Feature.Memory.about().contains("the owner approves")
+    assert Feature.Dictation.about().contains("may send the audio")
+    assert Feature.Pulse.origin().contains("Relay triage")
+}
+
+test "a row and its text stay short" {
+    for i in 0..COUNT {
+        let .Some(f) = Feature.at(i) else { assert false; return }
+        assert f.detail().len() <= 34
+        assert f.about().len() <= 150
+        assert f.origin().len() <= 110
+    }
+}

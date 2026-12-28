@@ -65,7 +65,7 @@ test "typing finds, an empty result offers a way out, Escape clears" {
     assert press(mut s, "ArrowDown", 0, mut cmds)
     let v = web.View.new<Msg>()
     draw(s, mut v)
-    assert v.render_html(.Static).contains("Pi Pocket has no “teleport”. Yet.")
+    assert v.render_html(.Static).contains("No demo matches “teleport”.")
     assert press(mut s, "Enter", 0, mut cmds)
     assert s.play.f == .Extensions
     assert s.query == ""
@@ -155,4 +155,38 @@ test "a fold makes the list shorter, and the chosen row stays in sight" {
     assert top >= s.scroll
     assert top + ROW <= s.scroll + s.height
     assert !host(mut s, ev, mut cmds)
+}
+
+/// The stage of `f` at `t`, after the answer yes.
+priv fn at(f: Feature, t: f32) -> str {
+    let s = new("")
+    s.live = true
+    s.play = Play.new(f, 1)
+    s.play.t = t
+    s.play.answer = .Yes
+    let v = web.View.new<Msg>()
+    draw(s, mut v)
+    v.render_html(.Static)
+}
+
+test "Pi commits before it pushes" {
+    let html = at(.Watch, 5200.0)
+    let commit = html.find("git commit")?
+    let push = html.find("git push")?
+    assert commit < push
+}
+
+test "a background task has an id that the product can give" {
+    let html = at(.Background, 4800.0)
+    assert !html.contains("bg1")
+    assert html.contains("Task 1000000 exited with code 0")
+}
+
+test "the word count gets a text that Pi read first, and the code says that it is a part" {
+    let html = at(.Extensions, 4400.0)
+    assert html.contains("Excerpt from my-words.ts")
+    let read = html.find("README.md")?
+    let tool = html.find("“# Shop")?
+    assert read < tool
+    assert html.contains("countWords(text)")
 }

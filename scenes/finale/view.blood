@@ -9,7 +9,14 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             kit.title(mut v, .Finale, "Start your own run")
             v.p { v =>
                 v.class("lead fi-past")
-                if s.past is .Some(p) { v.text(p.words()) }
+                if s.past is .Some(p) {
+                    v.text(p.words())
+                    if !p.finished {
+                        // Its clock stands still while nobody looks at it.
+                        v.text(" ")
+                        v.a("#kill") { v => v.text("Go back and watch it finish.") }
+                    }
+                }
             }
             command(s, mut v)
             v.div { v =>
@@ -17,12 +24,12 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 v.role("group")
                 v.aria_label("Which command")
                 way(s, .Try, "Try it", "npx pi-pocket", "", mut v)
-                way(s, .Keep, "Keep it", "npm install -g pi-pocket,", "then pi-pocket", mut v)
+                way(s, .Keep, "Keep it", "npm install -g pi-pocket", "then pi-pocket", mut v)
             }
             v.div { v =>
                 v.class("fi-facts")
                 v.p { v => v.text("It runs on your machine, with your models. It needs Node.js 22.19 or newer.") }
-                v.p { v => v.text("Its launcher shows a sign-in link and a QR code. They sign you in as the owner, so keep them private.") }
+                v.p { v => v.text("Keep the launcher’s sign-in link and any QR code private. They give owner access.") }
             }
         }
         v.el("footer") { v =>
@@ -34,9 +41,9 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 link(mut v, "https://github.com/TannerMidd/pi-pocket", "Source")
             }
             v.p { v =>
-                v.text("Pi Pocket has the MIT license. This site is built in ")
+                v.text("Pi Pocket is MIT-licensed. This site is written in ")
                 v.a("https://blood-lang.org") { v => v.text("Blood") }
-                v.text("; the JavaScript runtime of its framework is not.")
+                v.text(", and runs on blood-web’s JavaScript runtime.")
             }
         }
     }

@@ -71,8 +71,12 @@ priv fn words(s: State, copy: bool, mut v: web.View<Msg>) {
         v.div { v =>
             v.class("th-more")
             v.p { v =>
-                v.text("Or write your own: a folder of CSS in ")
-                v.code { v => v.text("~/.pi-pocket/themes/") }
+                v.text("Or make your own, with ")
+                v.code { v => v.text("theme.css") }
+                v.text(" and ")
+                v.code { v => v.text("theme.json") }
+                v.text(" in ")
+                v.code { v => v.text("~/.pi-pocket/themes/<id>/") }
                 v.text(". Each save shows at once in every tab that uses it.")
             }
             v.p { v =>
@@ -217,25 +221,16 @@ priv const ASK: str = "Free shipping skips orders of exactly $$50. Fix it and ru
 priv const FOUND: str = "The cart excludes the cutoff. I’ll change `>` to `>=`."
 priv const NOW: str = "The rule is fixed. I’ll run each test file on its own now."
 
-priv fn changes(mut v: web.View<Msg>) {
-    v.div { v =>
-        v.class("th-changes")
-        v.p { v =>
-            v.class("th-changes-head")
-            v.strong { v => v.text("Changes") }
-            v.span { v => v.class("th-plus"); v.text("+7") }
-            v.span { v => v.class("th-minus"); v.text("-3") }
-        }
-        v.p { v => v.class("th-path"); v.text("src/shipping.js") }
-        let a: Vec<kit.DiffLine> = [
+/// The 3 files of the review. The counts above them come from these lines, as in the product.
+pub fn diffs() -> Vec<(str, Vec<kit.DiffLine>)> {
+    [
+        ("src/shipping.js", [
             kit.DiffLine { kind: ' ', text: "export function shipsFree(cents) {" },
             kit.DiffLine { kind: '-', text: "  return cents > 5000;" },
             kit.DiffLine { kind: '+', text: "  return cents >= 5000;" },
             kit.DiffLine { kind: ' ', text: "}" },
-        ]
-        kit.diff(mut v, a)
-        v.p { v => v.class("th-path"); v.text("test/shipping.test.js") }
-        let b: Vec<kit.DiffLine> = [
+        ]),
+        ("test/shipping.test.js", [
             kit.DiffLine { kind: ' ', text: "test('over the cutoff', () => {" },
             kit.DiffLine { kind: '-', text: "  ok(shipsFree(6000));" },
             kit.DiffLine { kind: '+', text: "  ok(shipsFree(5001));" },
@@ -243,13 +238,36 @@ priv fn changes(mut v: web.View<Msg>) {
             kit.DiffLine { kind: '+', text: "test('at the cutoff', () => {" },
             kit.DiffLine { kind: '+', text: "  ok(shipsFree(5000));" },
             kit.DiffLine { kind: '+', text: "});" },
-        ]
-        kit.diff(mut v, b)
-        v.p { v => v.class("th-path"); v.text("README.md") }
-        let c: Vec<kit.DiffLine> = [
+        ]),
+        ("README.md", [
             kit.DiffLine { kind: '-', text: "Free shipping over $$50." },
             kit.DiffLine { kind: '+', text: "Free shipping from $$50." },
-        ]
-        kit.diff(mut v, c)
+        ]),
+    ]
+}
+
+/// How many lines of all files have this mark.
+pub fn count(kind: u8) -> u32 {
+    let n: u32 = 0
+    for f in diffs() { for l in f.1 { if l.kind == kind { n += 1 } } }
+    n
+}
+
+priv fn changes(mut v: web.View<Msg>) {
+    let plus = count('+')
+    let minus = count('-')
+    v.div { v =>
+        v.class("th-changes")
+        v.p { v =>
+            v.class("th-changes-head")
+            v.strong { v => v.text("Changes") }
+            v.span { v => v.class("th-plus"); v.text("+$plus") }
+            v.span { v => v.class("th-minus"); v.text("-$minus") }
+        }
+        for f in diffs() {
+            let (path, lines) = f
+            v.p { v => v.class("th-path"); v.text(path) }
+            kit.diff(mut v, lines)
+        }
     }
 }
