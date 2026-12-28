@@ -371,7 +371,7 @@ pub fn extensions(p: Play, mut v: web.View<Msg>) {
     }
     v.div { v =>
         v.class("mo-steps")
-        v.div { v => v.class(late("", p.t, 2300.0)); kit.step(mut v, if p.t >= 2800.0 { .Done } else { .Running }, "read", "README.md", if p.t >= 2800.0 { "read" } else { "" }) }
+        v.div { v => v.class(late("", p.t, 2300.0)); kit.step(mut v, if p.t >= 2800.0 { .Done } else { .Running }, "read", "README.md", if p.t >= 2800.0 { "96 lines" } else { "" }) }
         // The tool gets the text itself, not the name of a file.
         v.div { v => v.class(late("", p.t, 2900.0)); kit.step(mut v, if p.t >= 3500.0 { .Done } else { .Running }, "my_word_count", "“# Shop The cart …”", if p.t >= 3500.0 { "812" } else { "" }) }
     }

@@ -7,7 +7,7 @@ priv const FRAME_CSS: str = r#"
 .mo-head { position: relative; grid-area: head; }
 .mo-stage { position: relative; grid-area: stage; height: 424px; scroll-margin-top: 10px; transition: filter .5s; }
 .mo-stage.is-off { filter: grayscale(1) brightness(.6); }
-.mo-say { position: relative; grid-area: say; min-height: 212px; }
+.mo-say { position: relative; grid-area: say; min-height: 224px; }
 .mo-say-in { animation: rise .4s var(--out) both; }
 .mo-say h3 { font-size: clamp(1.9rem, 3.6vw, 3rem); font-weight: 640; line-height: 1; letter-spacing: -.045em; color: var(--bright); }
 .mo-about { margin-top: 12px; max-width: 34em; font-size: 1.06rem; text-wrap: pretty; }
@@ -47,8 +47,8 @@ priv const FRAME_CSS: str = r#"
 
 .ln-more-0 { left: 50%; top: 0; width: 26px; height: 8px; }
 .ln-more-1 { left: calc(100% + 6px); top: 40%; width: 14px; height: 6px; }
-.ln-more-2 { left: calc(100% + 6px); top: 88%; width: 14px; height: 6px; }
-.ln-more-3 { left: 50%; top: 10%; width: 230px; height: 26px; }
+.ln-more-2 { left: calc(100% + 6px); top: 101%; width: 14px; height: 6px; }
+.ln-more-3 { left: 50%; top: 34%; width: 210px; height: 26px; }
 .ln-more-4 { left: 50%; top: 90%; width: 230px; height: 26px; }
 .ln-more-5 { left: calc(100% - 3px); top: 80%; width: 14px; height: 6px; }
 .ln-more-6 { left: 50%; top: 100%; width: 26px; height: 8px; }
@@ -243,6 +243,7 @@ priv const STAGE_TWO_CSS: str = r#"
 .mo-box p.is-empty { color: var(--muted); }
 
 .mo-hold { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); }
+.mo-talk > .mo-small { width: fit-content; margin-left: -8px; padding: 2px 8px; border-radius: var(--r-1); background: var(--desk); }
 .mo-hold span { min-width: 11em; padding: 3px 8px; border-radius: var(--r-1); background: var(--desk); }
 .mo-hold kbd { padding: 7px 15px; border-radius: 7px; background: var(--raised); box-shadow: 0 4px 0 var(--edge); color: var(--bright); transition: transform .08s, box-shadow .08s, background .1s; }
 .mo-hold kbd.is-down { transform: translateY(4px); box-shadow: 0 0 0 var(--edge); background: var(--accent); color: var(--ink); }
@@ -278,6 +279,10 @@ priv const STAGE_TWO_CSS: str = r#"
 "#
 
 priv const WIDE_CSS: str = r#"
+@media (max-width: 899px) {
+  .mo-v1 { gap: 8px; }
+  .mo-v1 .mo-card { padding-top: 9px; padding-bottom: 9px; }
+}
 /* An unfolded phone and an upright tablet: the list and the stage side by side, in one window. */
 @media (min-width: 700px) and (max-width: 899px) {
   .mo-grid { grid-template: "head head" auto "list say" auto "list stage" auto / 262px minmax(0, 1fr); column-gap: 28px; }
