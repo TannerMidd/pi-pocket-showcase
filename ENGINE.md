@@ -225,13 +225,14 @@ Corners are crisp, as in Pi Pocket. Use only these variables for `border-radius`
 | `--r-seg` | 2px | Parts of a segmented control |
 | `--r-row` | 2px | List, tool, ledger and diff rows |
 | `--r-control` | 3px | Buttons, fields, chips that you press |
-| `--r-card` | 4px | Cards, messages, code blocks, message boxes |
+| `--r-card` | 4px | Cards, messages, code blocks |
 | `--r-window` | 5px | App windows, large panels |
-| `--r-sheet`, `--r-float` | 6px | Sheets, floating panels, launcher, menus |
+| `--r-sheet`, `--r-float` | 6px | The message box, sheets, floating panels, launcher, menus |
 | `--r-pill` | 999px | Only the real pills of the product |
 
 Inside `.dev` the same names have the scale of the device (`--u`), so write only `var(--r-card)` there too. `50%` is for
-real circles: avatars, dots, spinners, drawings.
+real circles: avatars, dots, spinners, drawings. `site/css_tests.blood` fails for every other radius; the few exceptions
+are in its list.
 
 ## Visual rules
 
