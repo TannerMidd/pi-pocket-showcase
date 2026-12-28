@@ -51,110 +51,132 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     }
 }
 
+/// The name of the visitor in the demo.
+priv const ME: str = "YO"
+
 priv fn bar(s: State, mut v: web.View<Msg>) {
-    kit.chat_bar(mut v, kit.ChatHead {
-        name: "Free shipping", folder: "shop", branch: "main", here: if s.session.up { "1 here" } else { "offline" },
-    })
+    let n: u32 = if s.session.edited() { 1 } else { 0 }
+    kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", branch: "main", added: n, removed: n })
 }
 
 priv fn desk(s: State, mut v: web.View<Msg>) {
     kit.desktop(mut v, "The session on a desktop", "hero-desktop") { v =>
         v.div { v =>
             v.class("win")
-            v.div { v =>
-                v.class("side")
-                v.aria_hidden()
-                v.p { v =>
-                    v.class("side-title")
-                    v.text("Sessions")
-                }
-                side_row("Free shipping", s.session.busy(), true, mut v)
-                side_row("Order confirmation email", false, false, mut v)
-                side_row("Optimize product photos", false, false, mut v)
-                side_row("Keyboard checkout", false, false, mut v)
-                side_row("Paginate order history", false, false, mut v)
-                side_row("Retry failed webhooks", false, false, mut v)
-            }
+            kit.rail(mut v, ME)
+            kit.session_list(mut v, [
+                kit.SessionRow { name: "Free shipping", folder: "shop", when: "now", here: true, live: s.session.busy() },
+                kit.SessionRow { name: "Order confirmation email", folder: "shop", when: "4m" },
+                kit.SessionRow { name: "Optimize product photos", folder: "shop", when: "12m" },
+                kit.SessionRow { name: "Keyboard checkout", folder: "shop", when: "1h" },
+                kit.SessionRow { name: "Paginate order history", folder: "orders-api", when: "2h" },
+                kit.SessionRow { name: "Retry failed webhooks", folder: "orders-api", when: "3h" },
+            ])
             v.div { v =>
                 v.class("win-main")
                 bar(s, mut v)
-                turns(s, mut v)
-                foot(s, .Desktop, mut v)
+                v.div { v =>
+                    v.class("win-body")
+                    turns(s, mut v)
+                    foot(s, .Desktop, mut v)
+                }
             }
         }
-        offline(s, mut v)
-    }
-}
-
-priv fn side_row(name: str, live: bool, here: bool, mut v: web.View<Msg>) {
-    v.p { v =>
-        v.class(if here { "side-row is-here" } else { "side-row" })
-        kit.icon(mut v, .Sessions)
-        v.span { v => v.text(name) }
-        if live { v.span { v => v.class("dot") } }
     }
 }
 
 priv fn pocket(s: State, mut v: web.View<Msg>) {
-    kit.phone(mut v, "The same session on a phone", "hero-phone") { v =>
+    kit.phone(mut v, "The same session on a phone", "is-fit hero-phone") { v =>
         bar(s, mut v)
         turns(s, mut v)
         foot(s, .Phone, mut v)
-        offline(s, mut v)
+        kit.bottom_nav(mut v, ME)
     }
 }
 
-priv fn offline(s: State, mut v: web.View<Msg>) {
-    if !s.session.up {
-        v.p { v =>
-            v.key("offline")
-            v.class("offline")
-            v.text("Server down. Reconnecting…")
-        }
-    }
-}
+priv fn is_call(k: Kind) -> bool { k == .Read || k == .Edit || k == .Test }
 
 priv fn turns(s: State, mut v: web.View<Msg>) {
+    let all = s.session.turns
     kit.chat(mut v) { v =>
-        for t in s.session.turns { turn(t, mut v) }
-        let q = s.session.queued()
+        let i: u64 = 0
+        while i < all.len() {
+            let from = i
+            i += 1
+            if !is_call(all[from].kind) {
+                words(all[from], mut v)
+                continue
+            }
+            // The app shows the calls between two texts as one group.
+            while i < all.len() && is_call(all[i].kind) { i += 1 }
+            calls(s, from, i, mut v)
+        }
         if s.session.busy() {
             v.div { v =>
                 v.key("work")
-                kit.working(mut v, if q == 0 { "Pi is working" } else if q == 1 { "Pi is working, 1 message waits" } else { "Pi is working, $q messages wait" })
+                kit.live_line(mut v, "Working", kit.took(s.session.ran), false)
+            }
+        } else if !all.is_empty() && all[all.len() - 1].kind == .Say {
+            v.div { v =>
+                v.key("answer")
+                kit.answer_tools(mut v)
             }
         }
     }
 }
 
-priv fn turn(t: Turn, mut v: web.View<Msg>) {
+priv fn words(t: Turn, mut v: web.View<Msg>) {
     let id = t.id
-    let mark: kit.StepMark = match t.mark { .Live => .Running, .Done => .Done, .Cut => .Interrupted }
-    let done = t.mark == .Done
     v.div { v =>
         v.key("t$id")
         v.class("beat")
-        match t.kind {
-            .You => kit.person(mut v, "You", "Y", true, t.text),
-            .Say => kit.pi_says(mut v, said(t), t.mark == .Live),
-            .Read => kit.step(mut v, mark, "read", t.text, if done { "3 lines" } else { "" }),
-            .Edit => {
-                kit.step(mut v, mark, "edit", t.text, if done { "+1 -1" } else { "" })
-                if t.mark != .Cut && t.progress() > 0.45 {
-                    let lines: Vec<kit.DiffLine> = [
-                        kit.DiffLine { kind: ' ', text: "export function shipsFree(cents) {" },
-                        kit.DiffLine { kind: '-', text: "  return cents > 5000;" },
-                        kit.DiffLine { kind: '+', text: "  return cents >= 5000;" },
-                        kit.DiffLine { kind: ' ', text: "}" },
-                    ]
-                    kit.diff(mut v, lines)
-                }
-            }
-            .Test => {
-                let n = std.f32.floor(t.progress() * 3.4).to_u32()
-                kit.step(mut v, mark, "bash", t.text, if done { "3 passed" } else if t.mark == .Cut { "" } else { "$n of 3" })
+        if t.kind == .You {
+            kit.message(mut v, kit.Message { who: "You", initials: ME, text: t.text.clone() })
+        } else {
+            kit.pi_says(mut v, said(t), t.mark == .Live)
+        }
+    }
+}
+
+priv fn calls(s: State, from: u64, to: u64, mut v: web.View<Msg>) {
+    let all = s.session.turns
+    let id = all[from].id
+    let tools: Vec<str> = []
+    let time: f32 = 0.0
+    let live = false
+    let edits = false
+    for i in from..to {
+        tools.push(match all[i].kind { .Read => "read", .Edit => "edit", _ => "bash" })
+        time += all[i].at
+        if all[i].mark == .Live { live = true }
+        if all[i].kind != .Read { edits = true }
+    }
+    v.div { v =>
+        v.key("t$id")
+        // What was only read folds when it is done.
+        let head = kit.Activity { summary: kit.did(tools), time: kit.took(time), live, open: live || edits, many: tools.len() > 1 }
+        kit.activity(mut v, head) { v => for i in from..to { call(all[i], mut v) } }
+    }
+}
+
+priv fn call(t: Turn, mut v: web.View<Msg>) {
+    let mark: kit.StepMark = match t.mark { .Live => .Running, .Done => .Done, .Cut => .Interrupted }
+    let done = t.mark == .Done
+    match t.kind {
+        .Edit => {
+            kit.step(mut v, mark, "edit", t.text, if done { "+1 -1" } else { "" })
+            if t.mark != .Cut && t.progress() > 0.45 {
+                let lines: Vec<kit.DiffLine> = [
+                    kit.DiffLine { kind: ' ', text: "export function shipsFree(cents) {" },
+                    kit.DiffLine { kind: '-', text: "  return cents > 5000;" },
+                    kit.DiffLine { kind: '+', text: "  return cents >= 5000;" },
+                    kit.DiffLine { kind: ' ', text: "}" },
+                ]
+                kit.diff(mut v, lines)
             }
         }
+        .Test => kit.step(mut v, mark, "bash", t.text, if done { "3 passed" } else { "" }),
+        _ => kit.step(mut v, mark, "read", t.text, if done { "3 lines" } else { "" }),
     }
 }
 
@@ -173,28 +195,33 @@ pub fn said(t: Turn) -> str {
 }
 
 priv fn foot(s: State, d: Device, mut v: web.View<Msg>) {
+    let busy = s.session.busy()
     v.div { v =>
-        v.class("chips")
-        chip(ASK_TESTS, .AskTests, s.session.up, mut v)
-        chip(ASK_WHY, .AskWhy, s.session.up, mut v)
+        v.class("dock")
+        for i in 0..s.session.queue.len() {
+            let q = s.session.queue[i]
+            if q.0 == .You {
+                v.div { v =>
+                    v.key("q$i")
+                    kit.queued(mut v, .Queue, "You", q.1)
+                }
+            }
+        }
+        v.div { v =>
+            v.key("box")
+            kit.composer(
+                mut v,
+                kit.ComposerText {
+                    label: match d { .Desktop => "Message, on the desktop", .Phone => "Message, on the phone" },
+                    draft: match d { .Desktop => s.desktop.clone(), .Phone => s.phone.clone() },
+                    placeholder: kit.SendMode.Queue.placeholder(busy),
+                    busy,
+                    mode: .Queue,
+                },
+                .Typed(d),
+                .Sent(d),
+            )
+        }
     }
-    kit.composer(
-        mut v,
-        kit.ComposerText {
-            label: match d { .Desktop => "Message, on the desktop", .Phone => "Message, on the phone" },
-            draft: match d { .Desktop => s.desktop.clone(), .Phone => s.phone.clone() },
-        },
-        .Typed(d),
-        .Sent(d),
-    )
-}
-
-priv fn chip(text: str, msg: Msg, on: bool, mut v: web.View<Msg>) {
-    v.button { v =>
-        v.type_attr("button")
-        v.class("chip")
-        v.disabled(!on)
-        v.on_click(msg)
-        v.text(text)
-    }
+    kit.status_line(mut v, kit.Status { up: s.session.up })
 }

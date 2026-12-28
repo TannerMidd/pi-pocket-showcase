@@ -11,8 +11,6 @@ pub enum Device {
 pub enum Msg {
     Typed(Device)
     Sent(Device)
-    AskTests
-    AskWhy
     Move
     Down
 }
@@ -22,12 +20,14 @@ pub struct State {
     pub session: Session
     pub desktop: str
     pub phone: str
+    /// Suggestions that the visitor has sent.
+    pub sent: u32
     /// What the line was told last.
     pub busy: bool
 }
 
 pub fn new(_init: str) -> State {
-    State { tick: kit.Ticker.new(), session: Session.new(), desktop: "", phone: "", busy: false }
+    State { tick: kit.Ticker.new(), session: Session.new(), desktop: suggestion(0), phone: suggestion(0), sent: 0, busy: false }
 }
 
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
@@ -51,15 +51,16 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
         },
         .Sent(d) => {
             let text = match d { .Desktop => s.desktop.clone(), .Phone => s.phone.clone() }
-            if text.trim().is_empty() { return false }
-            match d {
-                .Desktop => s.desktop = "",
-                .Phone => s.phone = "",
-            }
+            if text.trim().is_empty() || !s.session.up { return false }
+            // A message that the visitor has begun on the other device stays there.
+            let old = suggestion(s.sent)
+            // Who writes their own words needs no more suggestions.
+            s.sent = if text == old { s.sent + 1 } else { 9 }
+            let next = suggestion(s.sent)
+            if d == .Desktop || s.desktop == old { s.desktop = next.clone() }
+            if d == .Phone || s.phone == old { s.phone = next.clone() }
             send(mut s, text, mut cmds)
         }
-        .AskTests => send(mut s, ASK_TESTS, mut cmds),
-        .AskWhy => send(mut s, ASK_WHY, mut cmds),
         .Move => {
             kit.pointer_send(mut cmds, ev, false)
             return false
@@ -73,7 +74,6 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
 }
 
 priv fn send(mut s: State, text: str, mut cmds: web.Cmds<Msg>) {
-    if !s.session.up { return }
     s.session.send(text)
     kit.line_pulse(mut cmds, .Hero)
     tell(mut s, mut cmds)

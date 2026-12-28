@@ -35,6 +35,8 @@ pub struct Session {
     pub turns: Vec<Turn>
     pub queue: Vec<(Kind, str)>
     pub up: bool
+    /// How long this run works, in milliseconds.
+    pub ran: f32
     priv next: u32
     /// Time before the next turn starts.
     priv rest: f32
@@ -45,14 +47,14 @@ priv const REST: f32 = 420.0
 priv const KEEP: u64 = 14
 
 pub fn Session.new() -> Session {
-    let s = Session { turns: [], queue: [], up: true, next: 0, rest: 700.0 }
+    let s = Session { turns: [], queue: [], up: true, ran: 0.0, next: 0, rest: 700.0 }
     s.turns.push(Turn { kind: .You, text: "Free shipping skips orders of exactly $$50. Fix it and run the tests.", mark: .Done, at: 0.0, id: 0 })
     s.next = 1
     s.queue.push((Kind.Read, "src/shipping.js"))
     s.queue.push((Kind.Say, "The cart excludes the cutoff. I’ll change `>` to `>=`."))
     s.queue.push((Kind.Edit, "src/shipping.js"))
     s.queue.push((Kind.Test, "node --test"))
-    s.queue.push((Kind.Say, "All 3 tests pass. $$50 now ships free."))
+    s.queue.push((Kind.Say, "**All 3 tests pass.** $$50 now ships free."))
     s
 }
 
@@ -74,6 +76,9 @@ pub fn Session.live(s: Session) -> Option<u64> {
 
 pub fn Session.busy(s: Session) -> bool { s.live() is .Some(_) || !s.queue.is_empty() }
 
+/// Pi has changed the file: the folder has lines to commit.
+pub fn Session.edited(s: Session) -> bool { !s.queue.contains((Kind.Edit, "src/shipping.js")) }
+
 /// 0 to 1 through a turn.
 pub fn Turn.progress(t: Turn) -> f32 {
     if t.mark == .Done { return 1.0 }
@@ -83,6 +88,7 @@ pub fn Turn.progress(t: Turn) -> f32 {
 /// Lets `ms` pass. True when a turn started or ended.
 pub fn Session.step(mut s: Session, ms: f32) -> bool {
     if !s.up { return false }
+    if s.busy() { s.ran += ms }
     if s.live() is .Some(i) {
         s.turns[i].at += ms
         if s.turns[i].progress() < 1.0 { return false }
@@ -110,6 +116,7 @@ priv fn Session.start(mut s: Session, kind: Kind, text: str) {
 pub fn Session.send(mut s: Session, text: str) {
     let t = text.trim()
     if t.is_empty() { return }
+    if !s.busy() { s.ran = 0.0 }
     s.queue.push((Kind.You, t.clone()))
     if t == ASK_TESTS {
         s.queue.push((Kind.Test, "node --test"))
@@ -125,6 +132,15 @@ pub fn Session.send(mut s: Session, text: str) {
 
 pub const ASK_TESTS: str = "Run the tests again"
 pub const ASK_WHY: str = "What was wrong?"
+
+/// What the message box suggests after `sent` messages. A visitor who has sent both writes their own.
+pub fn suggestion(sent: u32) -> str {
+    match sent {
+        0 => ASK_TESTS,
+        1 => ASK_WHY,
+        _ => "",
+    }
+}
 
 /// Messages that wait for Pi.
 pub fn Session.queued(s: Session) -> u64 {

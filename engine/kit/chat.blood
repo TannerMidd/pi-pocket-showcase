@@ -1,0 +1,409 @@
+/// The turns of a conversation, as the real app draws them: a person's message, Pi's words, the calls that Pi made in one
+/// group, the line that says what Pi does now, and the question of the guard.
+namespace kit
+
+/// How a tool call went, as the product marks it in its timeline.
+@derive(Copy, Eq, Show)
+pub enum StepMark {
+    Running
+    Done
+    Failed
+    Waiting
+    /// Cut off by a restart and not run again.
+    Interrupted
+}
+
+pub fn StepMark.word(m: StepMark) -> str {
+    match m {
+        .Running => "running",
+        .Done => "done",
+        .Failed => "failed",
+        .Waiting => "waiting for you",
+        .Interrupted => "cut off by a restart",
+    }
+}
+
+priv fn StepMark.class_name(m: StepMark) -> str {
+    match m {
+        .Running => "mark mark-run",
+        .Done => "mark mark-ok",
+        .Failed => "mark mark-bad",
+        .Waiting => "mark mark-wait",
+        .Interrupted => "mark mark-cut",
+    }
+}
+
+/// The sign in a mark, as the app writes it.
+priv fn StepMark.sign(m: StepMark) -> str {
+    match m {
+        .Running => "●",
+        .Done => "✓",
+        .Failed => "×",
+        .Waiting => "!",
+        .Interrupted => "–",
+    }
+}
+
+/// A person's message. `tone` is a color of the tokens for the avatar, such as "--mate"; empty is the accent.
+pub struct Message {
+    pub who: str
+    pub initials: str
+    pub text: str
+    pub time: str = CLOCK
+    pub tone: str = ""
+}
+
+/// Everyone's messages to Pi are at the right, in one color. The avatar says who it was.
+pub fn message<M: std.Storable>(mut v: web.View<M>, m: Message) {
+    v.div { v =>
+        v.class("turn person")
+        v.div { v =>
+            v.class("person-head")
+            v.span { v =>
+                v.class("avatar")
+                if !m.tone.is_empty() { v.style_attr("--who:var(${m.tone})") }
+                v.aria_hidden()
+                v.text(m.initials)
+            }
+            v.strong { v => v.text(m.who) }
+            v.span { v =>
+                v.class("person-time")
+                v.aria_hidden()
+                v.text(m.time)
+            }
+        }
+        prose(mut v, m.text)
+    }
+}
+
+/// A person's message at the usual time. `mine` gives the avatar the accent.
+pub fn person<M: std.Storable>(mut v: web.View<M>, who: str, initials: str, mine: bool, text: str) {
+    message(mut v, Message { who: who.clone(), initials: initials.clone(), text: text.clone(), tone: if mine { "" } else { "--mate" } })
+}
+
+/// Pi's words. `caret` shows that they still stream.
+pub fn pi_says<M: std.Storable>(mut v: web.View<M>, text: str, caret: bool) {
+    v.div { v =>
+        v.class(if caret { "turn pi is-live" } else { "turn pi" })
+        v.span { v =>
+            v.class("pi-mark")
+            v.aria_hidden()
+            v.text("π")
+        }
+        prose(mut v, text)
+    }
+}
+
+/// The time and the tools under Pi's last answer.
+pub fn answer_tools<M: std.Storable>(mut v: web.View<M>) {
+    v.div { v =>
+        v.class("answer")
+        v.aria_hidden()
+        v.span { v => v.text(CLOCK) }
+        icon(mut v, .Smile)
+        icon(mut v, .Sessions)
+        icon(mut v, .Pin)
+        v.span { v =>
+            icon(mut v, .Copy)
+            v.text("Copy")
+        }
+        v.span { v =>
+            icon(mut v, .More)
+            v.text("More")
+        }
+    }
+}
+
+/// A paragraph where `code` between backticks becomes code, and **words** between stars become strong.
+pub fn prose<M: std.Storable>(mut v: web.View<M>, text: str) {
+    let parts = text.split("`")
+    v.p { v =>
+        for i in 0..parts.len() {
+            if parts[i].is_empty() { continue }
+            if i % 2 == 1 {
+                v.code { v => v.text(parts[i]) }
+                continue
+            }
+            let words = parts[i].split("**")
+            for k in 0..words.len() {
+                if words[k].is_empty() { continue }
+                if k % 2 == 1 {
+                    v.strong { v => v.text(words[k]) }
+                } else {
+                    v.span { v => v.text(words[k]) }
+                }
+            }
+        }
+    }
+}
+
+// ── What Pi did ─────────────────────────────────────────────────────────────
+
+/// What a group of calls did, in the app's words and order: "Edited 1 file, ran 2 commands". `tools` are the tools' names,
+/// one for each call.
+pub fn did(tools: Vec<str>) -> str {
+    let kinds: Vec<str> = []
+    for t in tools { if !kinds.contains(t) { kinds.push(t.clone()) } }
+    let out = std.bytes.Bytes.new()
+    let before = ""
+    for k in kinds {
+        let n: u64 = 0
+        for t in tools { if t == k { n += 1 } }
+        let (verb, noun) = doing(k)
+        if !out.is_empty() { out.push_str(", ") }
+        // The first word has a capital letter.
+        if out.is_empty() {
+            out.push_byte(verb.byte(0) - 32)
+            out.push_str(verb[1..verb.len()])
+        } else {
+            out.push_str(verb)
+        }
+        if noun.is_empty() { continue }
+        out.push_byte(' ')
+        out.push_u64(n)
+        // The app does not say the same noun again: "Edited 1 file, wrote 1".
+        if noun != before {
+            out.push_byte(' ')
+            out.push_str(noun)
+            if n > 1 { out.push_byte('s') }
+        }
+        before = noun.clone()
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn doing(tool: str) -> (str, str) {
+    match tool {
+        "read" => ("read", "file"),
+        "edit" => ("edited", "file"),
+        "write" => ("wrote", "file"),
+        "bash" => ("ran", "command"),
+        _ => ("used $tool", ""),
+    }
+}
+
+/// The head of a group of calls.
+pub struct Activity {
+    pub summary: str
+    /// How long it took. Empty shows none.
+    pub time: str = ""
+    /// Pi works on it: the time has the accent.
+    pub live: bool = false
+    /// The first state. The visitor can open and close it.
+    pub open: bool = true
+    /// More than 1 call: the app gives it another icon.
+    pub many: bool = false
+}
+
+/// A group of calls: a head to press, and the calls (`step`) under it.
+pub fn activity<M: std.Storable>(mut v: web.View<M>, a: Activity, body: (mut web.View<M>) -> ()) {
+    v.el("details") { v =>
+        v.class(if a.many { "turn act is-many" } else { "turn act" })
+        if a.open { v.attr("open", "") }
+        v.el("summary") { v =>
+            if a.many { icon(mut v, .Layers) }
+            v.span { v =>
+                v.class("act-name")
+                v.text(a.summary)
+            }
+            if !a.time.is_empty() {
+                v.span { v =>
+                    v.class(if a.live { "act-time is-live" } else { "act-time" })
+                    v.text(a.time)
+                }
+            }
+            v.span { v =>
+                v.class("act-chev")
+                v.aria_hidden()
+                icon(mut v, .Chevron)
+            }
+        }
+        v.div { v =>
+            v.class("act-steps")
+            body(mut v)
+        }
+    }
+}
+
+/// One call: a mark, the tool, its argument, and what it came to. "+1 -1" and "3 passed" get their colors.
+pub fn step<M: std.Storable>(mut v: web.View<M>, m: StepMark, tool: str, arg: str, result: str) {
+    v.div { v =>
+        v.class(if m == .Running || m == .Waiting { "step is-now" } else { "step" })
+        v.span { v =>
+            v.class(m.class_name())
+            v.aria_hidden()
+            v.text(m.sign())
+        }
+        v.strong { v => v.text(tool) }
+        v.code { v => v.text(arg) }
+        v.span { v =>
+            v.class("step-result")
+            if result.is_empty() {
+                // The mark says it to the eyes.
+                if m != .Done { hidden_text(mut v, m.word()) }
+            } else {
+                for word in result.split(" ") {
+                    v.span { v =>
+                        if word.starts_with("+") || result.contains("passed") { v.class("is-add") }
+                        if word.starts_with("-") { v.class("is-del") }
+                        v.text("$word ")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Who answered the guard about the call above, as the app says it under the call.
+pub fn decided<M: std.Storable>(mut v: web.View<M>, allow: bool, who: str) {
+    v.p { v =>
+        v.class(if allow { "step-by" } else { "step-by is-no" })
+        icon(mut v, .Shield)
+        v.text(if allow { "Allowed by $who" } else { "Denied by $who" })
+    }
+}
+
+/// A line of a diff. `kind` is ' ', '+' or '-'.
+pub struct DiffLine {
+    pub kind: u8
+    pub text: str
+}
+
+/// A diff with the numbers of the old and the new lines.
+pub fn diff<M: std.Storable>(mut v: web.View<M>, lines: Vec<DiffLine>) {
+    let old: u32 = 0
+    let now: u32 = 0
+    v.pre { v =>
+        v.class("diff")
+        for l in lines {
+            if l.kind != '+' { old += 1 }
+            if l.kind != '-' { now += 1 }
+            v.code { v =>
+                v.class(if l.kind == '+' { "add" } else if l.kind == '-' { "del" } else { "same" })
+                v.span { v =>
+                    v.class("diff-no")
+                    v.aria_hidden()
+                    v.text(if l.kind == '+' { "" } else { "$old" })
+                }
+                v.span { v =>
+                    v.class("diff-no")
+                    v.aria_hidden()
+                    v.text(if l.kind == '-' { "" } else { "$now" })
+                }
+                v.span { v =>
+                    v.class("diff-sign")
+                    v.text(if l.kind == '+' { "+" } else if l.kind == '-' { "-" } else { " " })
+                }
+                source(mut v, l.text)
+            }
+        }
+    }
+}
+
+priv const KEYWORDS: Vec<str> = ["export", "function", "return", "const", "import", "from", "if", "else", "await", "async"]
+
+priv fn wordy(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' }
+
+/// Colors a line of JavaScript as the app does: keywords, called names, numbers.
+priv fn source<M: std.Storable>(mut v: web.View<M>, line: str) {
+    let n = line.len()
+    let i: u64 = 0
+    while i < n {
+        let from = i
+        let word = wordy(line.byte(i))
+        while i < n && wordy(line.byte(i)) == word { i += 1 }
+        let part = line[from..i]
+        let class_name = if !word {
+            ""
+        } else if line.byte(from) >= '0' && line.byte(from) <= '9' {
+            "c-num"
+        } else if KEYWORDS.contains(part) {
+            "c-key"
+        } else if i < n && line.byte(i) == '(' {
+            "c-fun"
+        } else {
+            ""
+        }
+        v.span { v =>
+            if !class_name.is_empty() { v.class(class_name) }
+            v.text(part)
+        }
+    }
+}
+
+// ── What happens now ────────────────────────────────────────────────────────
+
+/// The line under the newest turn: what Pi does, and for how long. `waiting` is for an approval, and amber.
+pub fn live_line<M: std.Storable>(mut v: web.View<M>, word: str, time: str, waiting: bool) {
+    v.div { v =>
+        v.class(if waiting { "working is-waiting" } else { "working" })
+        v.span { v =>
+            v.class("dot")
+            v.aria_hidden()
+        }
+        v.span { v => v.text(word) }
+        if !time.is_empty() {
+            v.span { v =>
+                v.class("working-time")
+                v.text(time)
+            }
+        }
+        v.span { v =>
+            v.class("working-stop")
+            v.aria_hidden()
+            v.text("Esc ×2 stops")
+        }
+    }
+}
+
+/// The same line without a time.
+pub fn working<M: std.Storable>(mut v: web.View<M>, text: str) { live_line(mut v, text, "", false) }
+
+/// Seconds as the app writes them: "4s", "1m 04s".
+pub fn took(ms: f32) -> str {
+    let s = (std.f32.max(ms, 0.0) / 1000.0).to_u32()
+    if s < 60 { return "${s}s" }
+    let m = s / 60
+    let r = s % 60
+    if r < 10 { "${m}m 0${r}s" } else { "${m}m ${r}s" }
+}
+
+/// The question of the guard. Put the buttons in `actions`: `ask_no` and `ask_yes`.
+pub struct Ask {
+    pub title: str
+    pub reason: str
+    /// The command, or the path of a write.
+    pub subject: str
+    pub shell: bool = true
+}
+
+/// The words and the command of a question, without its card: for a scene with a card of its own.
+pub fn ask_face<M: std.Storable>(mut v: web.View<M>, a: Ask) {
+    v.div { v =>
+        v.class("ask-head")
+        v.span { v =>
+            v.class("ask-shield")
+            icon(mut v, .Shield)
+        }
+        v.div { v =>
+            v.strong { v => v.text(a.title) }
+            v.p { v => v.text(a.reason) }
+        }
+    }
+    v.pre { v =>
+        v.class("ask-cmd")
+        if a.shell { v.span { v => v.text("$$ ") } }
+        v.code { v => v.text(a.subject) }
+    }
+}
+
+pub fn approval<M: std.Storable>(mut v: web.View<M>, a: Ask, actions: (mut web.View<M>) -> ()) {
+    v.div { v =>
+        v.class("turn ask")
+        ask_face(mut v, a)
+        v.div { v =>
+            v.class("ask-actions")
+            actions(mut v)
+        }
+    }
+}

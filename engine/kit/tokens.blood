@@ -1,5 +1,6 @@
 /// Design tokens and themes. One `Palette` feeds the CSS variables and the line's shader, so they never drift.
-/// Pocket is the site's own look (`pi-pocket/site/ds/tokens.css`). The others are palettes that ship with Pi Pocket.
+/// The values are the computed colors of the real app (Pi Pocket 41dadb92), read from a running copy: see
+/// `reference/REFERENCE.md`. Pocket is the app's default, "Pocket neutral".
 namespace kit
 
 @derive(Copy, Eq, Show)
@@ -13,35 +14,53 @@ pub enum Theme {
 
 pub const THEME_COUNT: u64 = 5
 
-/// Colors are 0xRRGGBB.
+/// Colors are 0xRRGGBB. The names in brackets are the app's own tokens.
 @derive(Eq, Show)
 pub struct Palette {
     pub light: bool = false
-    /// The page.
+    /// The page behind the devices (`panel`, and `desk` in Lantern).
     pub desk: u32
-    /// A window or a device screen.
+    /// The conversation (`bg`).
     pub bg: u32
-    /// A card on `bg`.
+    /// A row or a panel on `bg` (`card`).
     pub card: u32
-    /// A control on `card`.
+    /// The head of an activity, a chip, the bottom navigation (`card-2`).
+    pub head: u32
+    /// A control on `card` (`raised`).
     pub raised: u32
-    /// A border.
+    /// A border (`line`).
     pub edge: u32
-    /// Sunken code and tables.
+    /// Code, output and tool rows (`code-bg`).
     pub well: u32
+    /// The bar over a conversation.
+    pub bar: u32
+    /// The message box, at rest and with the focus.
+    pub box: u32
+    pub box_on: u32
+    /// A person's message.
+    pub mine: u32
+    /// Words (`body`), and words that matter (`text`).
     pub text: u32
     pub bright: u32
     /// Quiet text: at least 4.5:1 on `desk`, `bg` and `card`.
     pub muted: u32
-    /// The line, Pi, and the primary action.
+    /// Pi, the line, and what is on.
     pub accent: u32
-    /// Text on an `accent` fill.
+    /// Text on `accent`.
     pub ink: u32
+    /// The primary button (`accent-fill`), and its text. In some themes it is not `accent`.
+    pub fill: u32
+    pub fill_ink: u32
     pub link: u32
     pub warn: u32
     pub err: u32
     pub ok: u32
+    /// Keywords, functions and numbers in code.
     pub plum: u32
+    pub fun: u32
+    pub num: u32
+    /// A second person, who must not look like the visitor (`accent`) or a third one (`plum`).
+    pub mate: u32
 }
 
 /// The value of `data-theme` on `<html>`, and of the saved choice.
@@ -86,33 +105,53 @@ pub fn Theme.from_id(id: str) -> Option<Theme> {
 pub fn Theme.palette(t: Theme) -> Palette {
     match t {
         .Pocket => Palette {
-            desk: 0x0b0b11, bg: 0x13141c, card: 0x1c1d29, raised: 0x2b2d3b, edge: 0x2f3142, well: 0x0e0e14,
-            text: 0xc0caf5, bright: 0xeef1ff, muted: 0x9298b8,
-            accent: 0xeb927b, ink: 0x1a0f0b, link: 0x7aa2f7, warn: 0xe0af68, err: 0xf7768e, ok: 0x9ece6a, plum: 0xad8ee6,
+            desk: 0x0a0c0f, bg: 0x14161b, card: 0x1d1f24, head: 0x25272d, raised: 0x303238, edge: 0x2a2c32, well: 0x090b0e,
+            bar: 0x1a1c21, box: 0x23252a, box_on: 0x2a2d32, mine: 0x43302f,
+            text: 0xdce1ea, bright: 0xf6f8fc, muted: 0x9599a1,
+            accent: 0xff795a, ink: 0x14161b, fill: 0xff7455, fill_ink: 0x14161b,
+            link: 0x80ade9, warn: 0xf1be63, err: 0xfb659d, ok: 0x7ed39e,
+            plum: 0xb896e8, fun: 0x7aa6e0, num: 0xff7a5c, mate: 0x7aa6e0,
         },
         .Lantern => Palette {
-            desk: 0x171412, bg: 0x211e1b, card: 0x2a2622, raised: 0x3a3430, edge: 0x3d3731, well: 0x1b1816,
-            text: 0xddd3c4, bright: 0xf3ebde, muted: 0xa89d8d,
-            accent: 0xd0a463, ink: 0x1c150b, link: 0x8fa8c8, warn: 0xd8b46a, err: 0xd98a7c, ok: 0xa3b58c, plum: 0xc49ab5,
+            desk: 0x171412, bg: 0x211e1b, card: 0x292522, head: 0x302c29, raised: 0x38342f, edge: 0x393631, well: 0x1b1816,
+            bar: 0x211e1b, box: 0x292522, box_on: 0x292522, mine: 0x3a3126,
+            text: 0xddd3c4, bright: 0xebe3d6, muted: 0xafa79b,
+            accent: 0xd0a463, ink: 0x211e1b, fill: 0xd0a463, fill_ink: 0x211e1b,
+            link: 0xddd3c4, warn: 0xd8b46a, err: 0xd98a7c, ok: 0xa3b58c,
+            plum: 0xc49ab5, fun: 0x8fa8c8, num: 0xd69a6a, mate: 0x8fa8c8,
         },
         .Gruvbox => Palette {
-            desk: 0x161616, bg: 0x1e1e1e, card: 0x2b2a28, raised: 0x3c3836, edge: 0x45403c, well: 0x1a1a1a,
-            text: 0xd4be98, bright: 0xf2e5bc, muted: 0xa89984,
-            accent: 0xe1875c, ink: 0x1a100a, link: 0x7daea3, warn: 0xd8a657, err: 0xea6962, ok: 0xa9b665, plum: 0xd3869b,
+            desk: 0x171717, bg: 0x282828, card: 0x302f2e, head: 0x383633, raised: 0x403d38, edge: 0x3b3934, well: 0x1a1a1a,
+            bar: 0x2d2d2c, box: 0x353431, box_on: 0x3c3a36, mine: 0x3f4643,
+            text: 0xd4be98, bright: 0xd4be98, muted: 0xa7977b,
+            accent: 0x85bfb2, ink: 0x0b1916, fill: 0x85b7ab, fill_ink: 0x0b1916,
+            link: 0x85bfb2, warn: 0xf5bc61, err: 0xff7a72, ok: 0xb9c771,
+            plum: 0xd3869b, fun: 0x7daea3, num: 0xe1875c, mate: 0xe1875c,
         },
         .Hackerman => Palette {
-            desk: 0x06070d, bg: 0x0b0c16, card: 0x12141f, raised: 0x1e2233, edge: 0x232a3d, well: 0x07080f,
-            text: 0xb9dfe0, bright: 0xddf7ff, muted: 0x7f94a8,
-            accent: 0x82fb9c, ink: 0x04120a, link: 0x7cf8f7, warn: 0xe5c76b, err: 0xff7a93, ok: 0x50f7a3, plum: 0x86a7df,
+            desk: 0x04050b, bg: 0x0b0c16, card: 0x141620, head: 0x1c1f2a, raised: 0x262a35, edge: 0x222630, well: 0x05060c,
+            bar: 0x11121d, box: 0x1a1d27, box_on: 0x222530, mine: 0x1e332e,
+            text: 0xddf7ff, bright: 0xddf7ff, muted: 0xa4b7c0,
+            accent: 0x35d266, ink: 0x101911, fill: 0x4bc76c, fill_ink: 0x101911,
+            link: 0x35d266, warn: 0x00e9c3, err: 0x00d43b, ok: 0x33e083,
+            plum: 0x86a7df, fun: 0x829dd4, num: 0x50f7a3, mate: 0x7cf8f7,
         },
         .Latte => Palette {
             light: true,
-            desk: 0xe6e9ef, bg: 0xeff1f5, card: 0xffffff, raised: 0xdce0e8, edge: 0xc6cbd8, well: 0xf7f8fa,
-            text: 0x4c4f69, bright: 0x26283b, muted: 0x5c5f77,
-            accent: 0xb03a0a, ink: 0xffffff, link: 0x1e52c5, warn: 0x8a5a00, err: 0xc00d33, ok: 0x2b6e1c, plum: 0x7b3fb5,
+            desk: 0xe1e3e7, bg: 0xeff1f5, card: 0xe9ebf0, head: 0xe3e5eb, raised: 0xdcdee5, edge: 0xcbcdd6, well: 0xe7e9ed,
+            bar: 0xdfe3ea, box: 0xdce0e8, box_on: 0xeff1f5, mine: 0xbdd1f7,
+            text: 0x4c4f69, bright: 0x4c4f69, muted: 0x5e6179,
+            accent: 0x003dfc, ink: 0xffffff, fill: 0x57a2ff, fill_ink: 0x11161f,
+            link: 0x003dfc, warn: 0x974300, err: 0xc70022, ok: 0x007100,
+            plum: 0x875186, fun: 0x3c5eae, num: 0x8f5251, mate: 0x3b6878,
         },
     }
 }
+
+/// How a theme draws the parts of a conversation. Lantern has no cards for a person's words, no mark for Pi, and quiet
+/// controls; the other themes share one look. They are variables, so that a device can have another theme than the page.
+priv const LOOK: str = "--plain:0;--pi:block;--prompt:var(--mine);--prompt-w:fit-content;--act:var(--well);--act-head:var(--head);--act-line:transparent;--mark:transparent;--mark-ok:var(--ok);--tool:var(--muted);--arg:var(--text);--tile:color-mix(in srgb,var(--raised) 30%,var(--bar));--chip:var(--raised);--row:color-mix(in srgb,var(--desk) 24%,var(--box));--ask:var(--warn);--code-ink:color-mix(in oklab,var(--accent) 55%,var(--bright));"
+priv const LANTERN_LOOK: str = "--plain:1;--pi:none;--prompt:transparent;--prompt-w:100%;--act:var(--card);--act-head:transparent;--act-line:var(--hair);--mark:var(--raised);--mark-ok:var(--muted);--tool:var(--text);--arg:var(--muted);--tile:transparent;--chip:transparent;--row:transparent;--ask:var(--bright);--code-ink:var(--bright);"
 
 /// Color channels from 0 to 1, for shader uniforms.
 pub fn rgb(c: u32) -> (f32, f32, f32) {
@@ -165,6 +204,9 @@ pub fn contrast(a: u32, b: u32) -> f32 {
     (hi + 0.05) / (lo + 0.05)
 }
 
+/// Quiet text on the raised planes: the message box, a head, a person's message.
+pub fn Palette.soft(p: Palette) -> u32 { mix(p.muted, p.bright, 0.4) }
+
 priv fn push_var(mut out: std.bytes.Bytes, name: str, c: u32) {
     out.push_str("--")
     out.push_str(name)
@@ -181,24 +223,36 @@ pub fn Theme.vars(t: Theme) -> str {
     push_var(mut out, "desk", p.desk)
     push_var(mut out, "bg", p.bg)
     push_var(mut out, "card", p.card)
+    push_var(mut out, "head", p.head)
     push_var(mut out, "raised", p.raised)
     push_var(mut out, "edge", p.edge)
     push_var(mut out, "well", p.well)
+    push_var(mut out, "bar", p.bar)
+    push_var(mut out, "box", p.box)
+    push_var(mut out, "box-on", p.box_on)
+    push_var(mut out, "mine", p.mine)
     push_var(mut out, "text", p.text)
     push_var(mut out, "bright", p.bright)
     push_var(mut out, "muted", p.muted)
     push_var(mut out, "accent", p.accent)
     push_var(mut out, "ink", p.ink)
+    push_var(mut out, "fill", p.fill)
+    push_var(mut out, "fill-ink", p.fill_ink)
     push_var(mut out, "link", p.link)
     push_var(mut out, "warn", p.warn)
     push_var(mut out, "err", p.err)
     push_var(mut out, "ok", p.ok)
     push_var(mut out, "plum", p.plum)
+    push_var(mut out, "fun", p.fun)
+    push_var(mut out, "num", p.num)
+    push_var(mut out, "mate", p.mate)
     // Tints that a flat hex cannot give on more than one plane.
-    push_var(mut out, "mine", mix(p.card, p.accent, if p.light { 0.16 } else { 0.2 }))
+    push_var(mut out, "soft", p.soft())
     push_var(mut out, "add", mix(p.well, p.ok, 0.14))
     push_var(mut out, "del", mix(p.well, p.err, 0.14))
-    push_var(mut out, "hold", mix(p.card, p.warn, 0.12))
+    push_var(mut out, "hold", mix(p.bg, p.warn, 0.12))
+    out.push_str("--hair:color-mix(in srgb,var(--bright) 9%,transparent);--hair-2:color-mix(in srgb,var(--bright) 15%,transparent);")
+    out.push_str(if t == .Lantern { LANTERN_LOOK } else { LOOK })
     std.text.from_utf8_lossy(out.view_of())
 }
 

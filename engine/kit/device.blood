@@ -1,37 +1,14 @@
-/// Device mock-ups and the parts of a Pi Pocket conversation, in the look of the Pocket theme.
-/// They only draw. The scene owns the state and passes messages for what the visitor can press.
+/// Device mock-ups, and the parts of the app around a conversation: its bar, the status line, the navigation, and the
+/// list of sessions. They are drawings of the real app (see `reference/REFERENCE.md`).
+///
+/// What works in the app but not here is quiet: it is hidden from screen readers and cannot have the focus. The scene
+/// owns the state and passes messages for what the visitor can press.
+///
+/// A device that is narrower than 600 px has the app's phone layout, and a wider one the desktop layout. The CSS decides.
 namespace kit
 
-/// How a tool call went, as the product marks it in its timeline.
-@derive(Copy, Eq, Show)
-pub enum StepMark {
-    Running
-    Done
-    Failed
-    Waiting
-    /// Cut off by a restart and not run again.
-    Interrupted
-}
-
-pub fn StepMark.word(m: StepMark) -> str {
-    match m {
-        .Running => "running",
-        .Done => "done",
-        .Failed => "failed",
-        .Waiting => "waiting for you",
-        .Interrupted => "cut off by a restart",
-    }
-}
-
-priv fn StepMark.class_name(m: StepMark) -> str {
-    match m {
-        .Running => "mark mark-run",
-        .Done => "mark mark-ok",
-        .Failed => "mark mark-bad",
-        .Waiting => "mark mark-wait",
-        .Interrupted => "mark mark-cut",
-    }
-}
+/// The time that the messages of the demos have, as the app writes it.
+pub const CLOCK: str = "4:37 PM"
 
 /// The frame of a phone. `label` names the group for screen readers; `extra` adds classes such as `is-down`.
 pub fn phone<M: std.Storable>(mut v: web.View<M>, label: str, extra: str, body: (mut web.View<M>) -> ()) {
@@ -60,14 +37,23 @@ pub struct ChatHead {
     pub name: str
     pub folder: str
     pub branch: str
-    /// How many people are here, such as "2 here". One person with two devices is one. Empty hides it.
-    pub here: str = ""
+    /// Uncommitted lines in the folder, for the changes button. Without any, there is no button.
+    pub added: u32 = 0
+    pub removed: u32 = 0
+    /// The initials of someone else who is here, and how many more there are.
+    pub mate: str = ""
+    pub more: u32 = 0
 }
 
-/// The bar over a conversation: title, folder, branch, and how many people are here.
+/// The bar over a conversation: back, title, folder and branch, the changes, who is here, and the menu.
 pub fn chat_bar<M: std.Storable>(mut v: web.View<M>, h: ChatHead) {
     v.div { v =>
         v.class("chat-bar")
+        v.span { v =>
+            v.class("bar-tile bar-back")
+            v.aria_hidden()
+            icon(mut v, .Back)
+        }
         v.div { v =>
             v.class("chat-id")
             v.strong { v => v.text(h.name) }
@@ -75,13 +61,49 @@ pub fn chat_bar<M: std.Storable>(mut v: web.View<M>, h: ChatHead) {
                 v.class("chat-where")
                 icon(mut v, .Folder)
                 v.span { v => v.text(h.folder) }
-                v.code { v => v.text(h.branch) }
+                if !h.branch.is_empty() {
+                    v.code { v =>
+                        icon(mut v, .Branch)
+                        v.text(h.branch)
+                    }
+                }
             }
         }
-        if !h.here.is_empty() {
+        v.div { v =>
+            v.class("bar-tools")
+            v.aria_hidden()
+            if h.added + h.removed > 0 {
+                let a = h.added
+                let r = h.removed
+                v.span { v =>
+                    v.class("bar-changes")
+                    v.el("i") { _v => {} }
+                    if a > 0 { v.el("b") { v => v.class("is-add"); v.text("+$a") } }
+                    if r > 0 { v.el("b") { v => v.class("is-del"); v.text("-$r") } }
+                    v.span { v => v.text("1 file") }
+                }
+            }
+            for i in 0..3 {
+                v.span { v =>
+                    v.class("bar-tile bar-wide")
+                    icon(mut v, if i == 0 { .Tiles } else if i == 1 { .Folder } else { .Panels })
+                }
+            }
+            if !h.mate.is_empty() {
+                let n = h.more
+                v.span { v =>
+                    v.class("bar-people")
+                    v.span { v =>
+                        v.class("avatar")
+                        v.text(h.mate)
+                    }
+                    if n > 0 { v.span { v => v.class("bar-more"); v.text("+$n") } }
+                }
+            }
             v.span { v =>
-                v.class("chat-here")
-                v.text(h.here)
+                v.class("bar-tile bar-menu")
+                icon(mut v, .More)
+                v.span { v => v.text("Menu") }
             }
         }
     }
@@ -98,132 +120,183 @@ pub fn chat<M: std.Storable>(mut v: web.View<M>, body: (mut web.View<M>) -> ()) 
     }
 }
 
-/// A person's message. `mine` puts it on the right, on the accent.
-pub fn person<M: std.Storable>(mut v: web.View<M>, who: str, initials: str, mine: bool, text: str) {
+/// The line under the message box.
+pub struct Status {
+    /// People here. One person with 2 devices is one.
+    pub here: u32 = 1
+    /// How full the context is, in percent, and how much of it came from the cache.
+    pub context: u32 = 10
+    pub cache: u32 = 75
+    pub cost: str = "$$0.04"
+    /// Lancet Guard is on.
+    pub guard: bool = false
+    /// The connection to the server is there.
+    pub up: bool = true
+}
+
+pub fn status_line<M: std.Storable>(mut v: web.View<M>, s: Status) {
+    let here = s.here
+    let context = s.context
+    let cache = s.cache
     v.div { v =>
-        v.class(if mine { "turn person mine" } else { "turn person" })
-        v.div { v =>
-            v.class("person-head")
+        v.class(if s.guard { "status has-guard" } else { "status" })
+        if !s.up {
             v.span { v =>
-                v.class("avatar")
-                v.aria_hidden()
-                v.text(initials)
+                v.class("status-off")
+                v.text("Reconnecting…")
             }
-            v.strong { v => v.text(who) }
         }
-        prose(mut v, text)
+        v.span { v =>
+            v.el("b") { v => v.text("$here") }
+            v.text(" here")
+        }
+        v.span { v =>
+            v.class("status-context")
+            v.aria_hidden()
+            v.text("context")
+            v.el("i") { v => v.style_attr("--part:$context%") }
+            v.el("b") { v => v.text("$context%") }
+        }
+        v.span { v =>
+            v.class("status-cache")
+            v.aria_hidden()
+            v.text("cache ")
+            v.el("b") { v => v.text("$cache%") }
+        }
+        v.span { v =>
+            v.aria_hidden()
+            v.el("b") { v => v.text(s.cost) }
+        }
+        if s.guard {
+            v.span { v =>
+                v.class("status-guard")
+                icon(mut v, .Shield)
+                v.text("guard on")
+            }
+        }
     }
 }
 
-/// Pi's words. `caret` shows that they still stream.
-pub fn pi_says<M: std.Storable>(mut v: web.View<M>, text: str, caret: bool) {
+/// The places at the bottom of a phone. `me` is the visitor's initials.
+pub fn bottom_nav<M: std.Storable>(mut v: web.View<M>, me: str) {
     v.div { v =>
-        v.class(if caret { "turn pi is-live" } else { "turn pi" })
+        v.class("nav")
+        v.aria_hidden()
+        place(mut v, .Sessions, "Sessions", true)
+        place(mut v, .Activity, "Activity", false)
+        place(mut v, .Mic, "Assistant", false)
+        place(mut v, .Tools, "Tools", false)
+        account(mut v, me)
+    }
+}
+
+/// The places at the left of a desktop window.
+pub fn rail<M: std.Storable>(mut v: web.View<M>, me: str) {
+    v.div { v =>
+        v.class("rail")
+        v.aria_hidden()
         v.span { v =>
-            v.class("pi-mark")
-            v.aria_hidden()
+            v.class("rail-pi")
             v.text("π")
         }
-        prose(mut v, text)
+        place(mut v, .Sessions, "Sessions", true)
+        place(mut v, .Activity, "Activity", false)
+        place(mut v, .Tools, "Tools", false)
+        account(mut v, me)
     }
 }
 
-/// A paragraph where `code` between backticks becomes code.
-pub fn prose<M: std.Storable>(mut v: web.View<M>, text: str) {
-    let parts = text.split("`")
-    v.p { v =>
-        for i in 0..parts.len() {
-            if parts[i].is_empty() { continue }
-            if i % 2 == 1 {
-                v.code { v => v.text(parts[i]) }
-            } else {
-                v.span { v => v.text(parts[i]) }
+priv fn place<M: std.Storable>(mut v: web.View<M>, i: Icon, name: str, here: bool) {
+    v.span { v =>
+        v.class(if here { "place is-here" } else { "place" })
+        icon(mut v, i)
+        v.span { v => v.text(name) }
+    }
+}
+
+priv fn account<M: std.Storable>(mut v: web.View<M>, me: str) {
+    v.span { v =>
+        v.class("place place-me")
+        v.span { v =>
+            v.class("avatar is-me")
+            v.text(me)
+        }
+        v.span { v => v.text("Account") }
+    }
+}
+
+/// A row in the list of sessions.
+pub struct SessionRow {
+    pub name: str
+    pub folder: str
+    pub when: str = "3m"
+    /// The initials of who works there.
+    pub who: str = ""
+    /// The open session.
+    pub here: bool = false
+    /// Pi works in it.
+    pub live: bool = false
+}
+
+/// The list of sessions beside a conversation, on a wide screen.
+pub fn session_list<M: std.Storable>(mut v: web.View<M>, rows: Vec<SessionRow>) {
+    let n = rows.len()
+    v.div { v =>
+        v.class("list")
+        v.aria_hidden()
+        v.div { v =>
+            v.class("list-head")
+            v.strong { v => v.text("Sessions") }
+            v.span { v => v.class("list-count"); v.text("$n") }
+            v.span { v =>
+                v.class("list-new")
+                icon(mut v, .Plus)
+                v.text("New")
             }
         }
+        v.div { v =>
+            v.class("list-search")
+            icon(mut v, .Search)
+            v.text("Search titles or folders")
+        }
+        v.div { v =>
+            v.class("list-tabs")
+            v.span { v => v.text("Priority") }
+            v.span { v => v.class("is-here"); v.text("Recent") }
+            v.span { v => v.text("Folders") }
+            icon(mut v, .Archive)
+        }
+        v.p { v =>
+            v.class("list-day")
+            icon(mut v, .Chevron)
+            v.text("Today")
+            v.span { v => v.text("$n") }
+        }
+        for r in rows { session_row(mut v, r) }
     }
 }
 
-/// One line of the tool timeline: a mark, the tool, its argument, and what it came to.
-pub fn step<M: std.Storable>(mut v: web.View<M>, m: StepMark, tool: str, arg: str, result: str) {
+priv fn session_row<M: std.Storable>(mut v: web.View<M>, r: SessionRow) {
     v.div { v =>
-        v.class("step")
-        v.span { v =>
-            v.class(m.class_name())
-            v.aria_hidden()
-            if m == .Done { icon(mut v, .Check) }
-            if m == .Failed { icon(mut v, .Cross) }
+        v.class(if r.here { "list-row is-here" } else { "list-row" })
+        if r.live {
+            v.span { v =>
+                v.class("list-live")
+                for _ in 0..4 { v.el("i") { _v => {} } }
+            }
+        } else {
+            icon(mut v, .Sessions)
         }
-        v.strong { v => v.text(tool) }
-        v.code { v => v.text(arg) }
-        v.span { v =>
-            v.class("step-result")
-            v.text(if result.is_empty() { m.word() } else { result.clone() })
+        v.div { v =>
+            v.strong { v => v.text(r.name) }
+            v.span { v => v.text(r.folder) }
         }
-    }
-}
-
-/// A line of a diff. `kind` is ' ', '+' or '-'.
-pub struct DiffLine {
-    pub kind: u8
-    pub text: str
-}
-
-pub fn diff<M: std.Storable>(mut v: web.View<M>, lines: Vec<DiffLine>) {
-    v.pre { v =>
-        v.class("diff")
-        for l in lines {
-            v.code { v =>
-                v.class(if l.kind == '+' { "add" } else if l.kind == '-' { "del" } else { "same" })
-                v.text(if l.kind == '+' { "+ " } else if l.kind == '-' { "- " } else { "  " })
-                v.text(l.text)
+        if !r.who.is_empty() {
+            v.span { v =>
+                v.class("avatar")
+                v.text(r.who)
             }
         }
+        if !r.live { v.span { v => v.class("list-when"); v.text(r.when) } }
     }
-}
-
-/// The line under the newest turn that says what Pi does now.
-pub fn working<M: std.Storable>(mut v: web.View<M>, text: str) {
-    v.div { v =>
-        v.class("working")
-        v.span { v =>
-            v.class("dot")
-            v.aria_hidden()
-        }
-        v.text(text)
-    }
-}
-
-/// What a message box holds. `label` names it for screen readers, such as "Message, on the phone".
-pub struct ComposerText {
-    pub label: str
-    pub draft: str
-    pub placeholder: str = "Ask Pi anything…"
-}
-
-/// The message box. `typed` gets each change (`ev.value` is the text), `sent` gets Enter and the button.
-pub fn composer<M: std.Storable>(mut v: web.View<M>, t: ComposerText, move typed: M, move sent: M) {
-    let _ = v.open("form")
-    v.class("composer")
-    v.on_submit(move sent)
-    let _ = v.open("div")
-    v.class("composer-row")
-    let _ = v.open("input")
-    v.type_attr("text")
-    v.name_attr("message")
-    v.attr("autocomplete", "off")
-    v.attr("enterkeyhint", "send")
-    v.attr("maxlength", "140")
-    v.aria_label(t.label)
-    v.placeholder(t.placeholder)
-    v.value_prop(t.draft)
-    v.on_input(move typed)
-    v.close()
-    v.button { v =>
-        v.type_attr("submit")
-        v.class(if t.draft.is_empty() { "composer-send" } else { "composer-send is-ready" })
-        v.aria_label("Send")
-        icon(mut v, .ArrowUp)
-    }
-    v.close()
-    v.close()
 }

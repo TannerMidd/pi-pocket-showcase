@@ -102,11 +102,11 @@ priv fn who_class(w: Who) -> str {
 // ── The session ─────────────────────────────────────────────────────────────
 
 priv fn session(s: State, mut v: web.View<Msg>) {
-    let n = s.room.here()
+    let _n = s.room.here()
     kit.desktop(mut v, "The shared session", if s.side { "crew-win is-side" } else { "crew-win" }) { v =>
         v.div { v =>
             v.class("crew-bar")
-            kit.chat_bar(mut v, kit.ChatHead { name: "Discount codes", folder: "shop", branch: "main", here: if s.room.up { "$n here" } else { "offline" } })
+            kit.chat_bar(mut v, kit.ChatHead { name: "Discount codes", folder: "shop", branch: "main" })
             v.div { v =>
                 v.class("crew-tabs")
                 tab(s, "Pi", false, mut v)

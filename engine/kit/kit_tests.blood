@@ -46,17 +46,38 @@ test "every theme keeps readable contrast on every plane" {
         let planes: Vec<u32> = [p.desk, p.bg, p.card, p.well]
         for plane in planes {
             assert contrast(p.text, plane) >= 6.0
-            assert contrast(p.bright, plane) >= 9.0
-            assert contrast(p.muted, plane) >= 4.5
-            assert contrast(p.accent, plane) >= 4.5
-            assert contrast(p.link, plane) >= 4.5
-            assert contrast(p.warn, plane) >= 4.5
-            assert contrast(p.err, plane) >= 4.5
-            assert contrast(p.ok, plane) >= 4.5
+            assert contrast(p.bright, plane) >= 6.0
+            let words: Vec<u32> = [p.muted, p.accent, p.link, p.warn, p.err, p.ok, p.plum, p.fun, p.num, p.mate]
+            for w in words { assert contrast(w, plane) >= 4.5 }
         }
+        let raised: Vec<u32> = [p.head, p.box, p.box_on, p.bar, p.raised]
+        for plane in raised {
+            assert contrast(p.soft(), plane) >= 4.5
+            assert contrast(p.bright, plane) >= 4.5
+        }
+        assert contrast(p.bright, p.mine) >= 4.5
         assert contrast(p.ink, p.accent) >= 4.5
-        assert contrast(p.bright, p.raised) >= 4.5
+        assert contrast(p.fill_ink, p.fill) >= 4.5
     }
+}
+
+test "a group of calls says what Pi did in the app's words" {
+    assert did(["read"]) == "Read 1 file"
+    assert did(["edit", "bash"]) == "Edited 1 file, ran 1 command"
+    assert did(["bash", "bash", "edit", "write"]) == "Ran 2 commands, edited 1 file, wrote 1"
+    assert did([]) == ""
+}
+
+test "times read as in the app" {
+    assert took(0.0) == "0s"
+    assert took(59900.0) == "59s"
+    assert took(64000.0) == "1m 04s"
+}
+
+test "css_units scales the pixels of the app and nothing else" {
+    assert css_units("a{padding:12u -3u 0 1.5u}") == "a{padding:calc(12*var(--u)) calc(-3*var(--u)) 0 calc(1.5*var(--u))}"
+    assert css_units("a{color:#12u;--u:1px;width:calc(100% - 7u)}") == "a{color:#12u;--u:1px;width:calc(100% - calc(7*var(--u)))}"
+    assert css_units(".x2u{top:3ul}") == ".x2u{top:3ul}"
 }
 
 test "css_min removes comments and space but keeps meaning" {

@@ -9,11 +9,49 @@ pub struct Css {
 pub fn Css.new() -> Css { Css { out: std.bytes.Bytes.new() } }
 
 pub fn Css.add(mut c: Css, sheet: str) {
-    c.out.push_str(css_min(sheet))
+    c.out.push_str(css_min(css_units(sheet)))
     c.out.push_byte('\n')
 }
 
 pub fn Css.finish(c: Css) -> str { std.text.from_utf8_lossy(c.out.view_of()) }
+
+/// Turns `12u` into `calc(12 * var(--u))`: a pixel of the app inside a device of any size.
+pub fn css_units(css: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(css.len())
+    let n = css.len()
+    let i: u64 = 0
+    let last: u8 = ' '
+    while i < n {
+        let b = css.byte(i)
+        let sign = b == '-' && i + 1 < n && css_digit(css.byte(i + 1))
+        if (css_digit(b) || sign) && !css_word(last) {
+            let end = i + 1
+            while end < n && css_digit(css.byte(end)) { end += 1 }
+            let whole = end >= n || css.byte(end) != 'u' || (end + 1 < n && css_word(css.byte(end + 1)))
+            if whole {
+                out.push_str(css[i..end])
+            } else {
+                out.push_str("calc(")
+                out.push_str(css[i..end])
+                out.push_str("*var(--u))")
+                end += 1
+            }
+            last = 'u'
+            i = end
+            continue
+        }
+        out.push_byte(b)
+        last = b
+        i += 1
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn css_digit(b: u8) -> bool { (b >= '0' && b <= '9') || b == '.' }
+
+priv fn css_word(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '-' || b == '#'
+}
 
 priv fn css_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' }
 

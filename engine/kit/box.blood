@@ -1,0 +1,266 @@
+/// The message box of the app, with what is over it: waiting messages, and who drives.
+namespace kit
+
+/// How a message goes while Pi works.
+@derive(Copy, Eq, Show)
+pub enum SendMode {
+    Steer
+    Queue
+    Interrupt
+}
+
+pub fn SendMode.label(m: SendMode) -> str { match m { .Steer => "Steer", .Queue => "Queue", .Interrupt => "Interrupt" } }
+
+/// The app's words for it in the menu.
+pub fn SendMode.tip(m: SendMode) -> str {
+    match m {
+        .Steer => "Send between steps",
+        .Queue => "Send after this run",
+        .Interrupt => "Stop run now and send; queued messages stay",
+    }
+}
+
+/// What the empty box says.
+pub fn SendMode.placeholder(m: SendMode, busy: bool) -> str {
+    if !busy { return "Ask Pi anything…" }
+    match m {
+        .Steer => "Steer the current run…",
+        .Queue => "Queue a message for after this run…",
+        .Interrupt => "Stop the run and send this now…",
+    }
+}
+
+/// What a message box holds. `label` names it for screen readers, such as "Message, on the phone".
+pub struct ComposerText {
+    pub label: str
+    pub draft: str
+    pub placeholder: str = "Ask Pi anything…"
+    /// Pi works: the box also has the way to send, and the stop button.
+    pub busy: bool = false
+    pub mode: SendMode = .Steer
+    /// The menu of the ways to send is open (phone layout).
+    pub menu: bool = false
+}
+
+/// The messages of the ways to send. `menu` opens and closes the menu of the phone layout.
+@derive(Copy)
+pub struct ModeMsgs<M: std.Copy + std.Storable> {
+    pub steer: M
+    pub queue: M
+    pub interrupt: M
+    pub menu: M
+}
+
+priv fn ModeMsgs.flip<M: std.Copy + std.Storable>(on: ModeMsgs<M>) -> M { on.menu }
+
+priv fn ModeMsgs.of<M: std.Copy + std.Storable>(on: ModeMsgs<M>, m: SendMode) -> M {
+    match m { .Steer => on.steer, .Queue => on.queue, .Interrupt => on.interrupt }
+}
+
+/// The message box. `typed` gets each change (`ev.value` is the text), `sent` gets Enter and the button.
+/// While Pi works, the way to send is only shown: use `composer_modes` when the visitor can choose it.
+pub fn composer<M: std.Storable>(mut v: web.View<M>, t: ComposerText, move typed: M, move sent: M) {
+    open_box(mut v, t, move typed, move sent)
+    if t.busy {
+        v.span { v =>
+            v.class("mode-one")
+            v.aria_hidden()
+            v.text(t.mode.label())
+            icon(mut v, .Chevron)
+        }
+    }
+    close_box(mut v, t)
+}
+
+/// The message box with the choice of Steer, Queue and Interrupt while Pi works: buttons in a wide box, a menu in a
+/// narrow one.
+pub fn composer_modes<M: std.Copy + std.Storable>(mut v: web.View<M>, t: ComposerText, move typed: M, move sent: M, on: ModeMsgs<M>) {
+    open_box(mut v, t, move typed, move sent)
+    if t.busy {
+        let all: Vec<SendMode> = [.Steer, .Queue, .Interrupt]
+        v.div { v =>
+            v.class("mode-all")
+            v.role("group")
+            v.aria_label("How to send while Pi works")
+            for m in all {
+                v.button { v =>
+                    v.type_attr("button")
+                    v.aria("pressed", if t.mode == m { "true" } else { "false" })
+                    v.on_click(on.of(m))
+                    v.text(m.label())
+                }
+            }
+        }
+        v.div { v =>
+            v.class("mode-pick")
+            v.button { v =>
+                v.type_attr("button")
+                v.class("mode-one")
+                v.aria("expanded", if t.menu { "true" } else { "false" })
+                v.on_click(on.flip())
+                hidden_text(mut v, "How to send while Pi works: ")
+                v.text(t.mode.label())
+                icon(mut v, .Chevron)
+            }
+            if t.menu {
+                v.div { v =>
+                    v.class("mode-menu")
+                    v.role("group")
+                    v.aria_label("How to send while Pi works")
+                    for m in all {
+                        v.button { v =>
+                            v.type_attr("button")
+                            v.class(if m == .Interrupt { "is-stop" } else { "" })
+                            v.aria("pressed", if t.mode == m { "true" } else { "false" })
+                            v.on_click(on.of(m))
+                            v.strong { v => v.text(m.label()) }
+                            v.span { v => v.text(m.tip()) }
+                            if t.mode == m { icon(mut v, .Check) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    close_box(mut v, t)
+}
+
+priv fn box_class(t: ComposerText) -> str {
+    let busy = if t.busy { " is-busy" } else { "" }
+    let filled = if t.draft.trim().is_empty() { "" } else { " is-filled" }
+    "composer$busy$filled"
+}
+
+priv fn open_box<M: std.Storable>(mut v: web.View<M>, t: ComposerText, move typed: M, move sent: M) {
+    let _ = v.open("form")
+    v.class(box_class(t))
+    v.on_submit(move sent)
+    let _ = v.open("input")
+    v.type_attr("text")
+    v.name_attr("message")
+    v.attr("autocomplete", "off")
+    v.attr("enterkeyhint", "send")
+    v.attr("maxlength", "140")
+    v.aria_label(t.label)
+    v.placeholder(t.placeholder)
+    v.value_prop(t.draft)
+    v.on_input(move typed)
+    v.close()
+    let _ = v.open("div")
+    v.class("composer-row")
+    tools(mut v)
+}
+
+priv fn close_box<M: std.Storable>(mut v: web.View<M>, t: ComposerText) {
+    if t.busy { stop_sign(mut v) }
+    mic(mut v)
+    v.button { v =>
+        v.type_attr("submit")
+        v.class(if t.draft.trim().is_empty() { "composer-send" } else { "composer-send is-ready" })
+        v.aria_label("Send")
+        icon(mut v, .ArrowUp)
+    }
+    v.close()
+    v.close()
+}
+
+/// Places, attach, the model, and more or Plan: they do nothing here.
+priv fn tools<M: std.Storable>(mut v: web.View<M>) {
+    v.span { v =>
+        v.class("box-tools")
+        v.aria_hidden()
+        v.span { v => v.class("box-tool box-places"); icon(mut v, .Tools) }
+        v.span { v => v.class("box-tool box-clip"); icon(mut v, .Clip) }
+        v.span { v =>
+            v.class("box-model")
+            v.text("demo")
+            icon(mut v, .Chevron)
+        }
+        v.span { v => v.class("box-tool box-more"); icon(mut v, .More) }
+        v.span { v => v.class("box-plan"); v.text("Plan") }
+    }
+}
+
+priv fn mic<M: std.Storable>(mut v: web.View<M>) {
+    v.span { v =>
+        v.class("box-tool box-mic")
+        v.aria_hidden()
+        icon(mut v, .Mic)
+    }
+}
+
+priv fn stop_sign<M: std.Storable>(mut v: web.View<M>) {
+    v.span { v =>
+        v.class("box-stop")
+        v.aria_hidden()
+        v.el("i") { _v => {} }
+    }
+}
+
+/// A message box that the visitor cannot write in: a picture of one, for a scene about something else.
+pub fn composer_still<M: std.Storable>(mut v: web.View<M>, t: ComposerText) {
+    v.div { v =>
+        let c = box_class(t)
+        v.class("$c is-still")
+        v.aria_hidden()
+        v.p { v =>
+            v.class("composer-words")
+            v.text(if t.draft.is_empty() { t.placeholder.clone() } else { t.draft.clone() })
+        }
+        v.div { v =>
+            v.class("composer-row")
+            tools(mut v)
+            if t.busy {
+                v.span { v =>
+                    v.class("mode-one")
+                    v.text(t.mode.label())
+                    icon(mut v, .Chevron)
+                }
+                stop_sign(mut v)
+            }
+            mic(mut v)
+            v.span { v =>
+                v.class("composer-send")
+                icon(mut v, .ArrowUp)
+            }
+        }
+    }
+}
+
+/// A message that waits over the box: how it goes, who sent it, and its words.
+pub fn queued<M: std.Storable>(mut v: web.View<M>, mode: SendMode, who: str, text: str) {
+    v.p { v =>
+        v.class("queued")
+        v.strong { v => v.text(mode.label()) }
+        if !who.is_empty() { v.span { v => v.class("queued-who"); v.text("· $who") } }
+        v.span { v => v.class("queued-text"); v.text(text) }
+        icon(mut v, .Cross)
+    }
+}
+
+/// Who drives, while people take turns.
+pub struct Driver {
+    /// "You're driving", "Mia is driving".
+    pub label: str
+    pub mine: bool = false
+    /// "Jonas asks to drive".
+    pub asks: str = ""
+}
+
+/// The bar over the box that says who drives. Put its buttons in `actions`, with the classes `mini`, `mini is-main`
+/// and `mini-link`.
+pub fn driver_bar<M: std.Storable>(mut v: web.View<M>, d: Driver, actions: (mut web.View<M>) -> ()) {
+    v.div { v =>
+        v.class(if d.mine { "driver is-mine" } else { "driver" })
+        v.p { v =>
+            v.role("status")
+            icon(mut v, .Wheel)
+            v.strong { v => v.text(d.label) }
+            if !d.asks.is_empty() { v.span { v => v.text(d.asks) } }
+        }
+        v.div { v =>
+            v.class("driver-do")
+            actions(mut v)
+        }
+    }
+}
