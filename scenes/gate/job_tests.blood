@@ -83,12 +83,13 @@ test "a guest cannot allow their own call, but can deny it, and the owner can al
     assert j.beats[j.beats.len() - 1].by == .Owner
 }
 
-test "a question survives a restart, and a call that ran does not run twice" {
+test "the guard asks an open question again after a restart, and a call that ran does not run twice" {
     let j = Job.new(false)
     j.server(false)
     assert !j.decide(true, .You)
     j.server(true)
     assert j.asking() == .Some(.Fix)
+    assert j.again
     assert j.decide(true, .You)
     let _ = j.step(200.0)
     j.server(false)

@@ -137,3 +137,53 @@ test "storage that is empty, old or broken starts a new run" {
     let bad: Vec<str> = ["", "2|0|as1,|b", "1|x|as1,|b", "1|0||b", "1|0|zs1,|", "1|0|as1,|b", "1|0|a,|", "hello"]
     for b in bad { assert Run.decode(b) is .None }
 }
+
+test "a request that is cut off 4 times stops the run, and the saved steps stay" {
+    let r = Run.new()
+    assert until(mut r, .AskTest, 900.0)
+    let before = r.rows.len()
+    for k in 0u32..RETRIES {
+        assert !r.last_try()
+        restart(mut r)
+        assert r.verdict == .Resent(.AskTest)
+        assert r.starts() == k + 2
+    }
+    assert r.last_try()
+    restart(mut r)
+    assert r.phase == .Stopped
+    assert r.verdict == .GaveUp(.AskTest)
+    assert r.open() is .None
+    assert r.rows.len() == before
+    for i in 0..before - 1 { assert r.rows[i].state == .Saved }
+    // Time and one more crash change nothing.
+    assert !r.step(9000.0)
+    restart(mut r)
+    assert r.phase == .Stopped
+    // Storage keeps it, and other scenes can tell.
+    let .Some(back) = Run.decode(r.encode()) else { assert false; return }
+    assert back.phase == .Stopped
+    let .Some(saved) = kit.SavedRun.decode(r.encode()) else { assert false; return }
+    assert saved.stopped()
+    assert !saved.finished()
+}
+
+test "the last request can run out of retries too, and that is not a finished run" {
+    let r = Run.new()
+    assert until(mut r, .Answer, 100.0)
+    for _ in 0..4 { restart(mut r) }
+    assert r.phase == .Stopped
+    let .Some(saved) = kit.SavedRun.decode(r.encode()) else { assert false; return }
+    assert !saved.finished()
+}
+
+test "each request has its own retries, and the safe call has no limit" {
+    let r = Run.new()
+    for s in [Step.AskRead, Step.AskEdit, Step.AskTest] {
+        assert until(mut r, s, 100.0)
+        for _ in 0u32..RETRIES { restart(mut r) }
+    }
+    assert until(mut r, .Timer, 100.0)
+    for _ in 0..12 { restart(mut r) }
+    assert r.verdict == .Replayed(.Timer)
+    assert finish(mut r)
+}

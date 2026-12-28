@@ -72,6 +72,8 @@ pub fn css() -> str {
 .crew-pick button { min-height: 36px; padding: 0 13px; border-radius: 6px; font-weight: 560; font-size: .93em; color: var(--muted); transition: background .14s, color .14s; }
 .crew-pick button:hover { color: var(--bright); }
 .crew-pick [aria-pressed="true"] { background: var(--raised); color: var(--bright); }
+.crew-pick [aria-disabled="true"] { opacity: .5; cursor: default; }
+.crew-stopped { margin: 4px 0 0 25px; font-size: .86em; color: var(--muted); }
 .crew-hint { min-height: 1.5em; font-size: .9em; color: var(--muted); }
 .crew-hint.is-told { color: var(--ok); }
 .crew-wheel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 7px 7px 7px 11px; border-radius: var(--r-1); background: var(--card); outline: 0; animation: rise .4s var(--out) both; }

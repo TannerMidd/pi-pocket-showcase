@@ -36,6 +36,21 @@ test "the summary keeps the threshold and loses the detail" {
     assert kept
 }
 
+test "the compaction keeps the newest exchange, and the summary covers only what is older" {
+    let d = Dig.new()
+    for i in 0..d.all.len() { assert d.in_context(i) }
+    let d = packed()
+    let left: Vec<u32> = []
+    for i in 0..d.all.len() { if d.in_context(i) { left.push(d.all[i].id) } }
+    assert left == [210u32, 205]
+    // The first kept message is a person's, so the exchange is whole.
+    assert d.all[KEPT - 1].who == .You
+    for p in summary() { assert p.src < d.all[KEPT - 1].id }
+    // The answer is in the part that sank, and it lies below the eye.
+    assert !left.contains(ANSWER)
+    assert d.depth() < KEPT.to_f32()
+}
+
 test "the answer is no: 45 is under 50" {
     assert !ships_free(55, 10)
     assert ships_free(55, 0)

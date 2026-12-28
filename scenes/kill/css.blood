@@ -59,7 +59,7 @@ pub fn css() -> str {
 .now-says { font: 400 1.16rem/1.5 var(--sans); color: var(--bright); text-wrap: pretty; }
 .now-live::after { content: ""; display: inline-block; width: .55em; height: 1em; margin-left: 4px; vertical-align: -.14em; background: var(--accent); }
 .tube-boot { font-family: var(--mono); font-size: .92rem; line-height: 1.9; white-space: pre-line; color: var(--link); animation: type 1.3s steps(12) both; }
-.tube-done { height: 100%; display: grid; align-content: center; font-size: clamp(1.7rem, 2.5vw, 2.3rem); font-weight: 640; line-height: 1.08; letter-spacing: -.035em; color: var(--bright); text-wrap: balance; animation: rise .6s var(--out) both; }
+.tube-done { white-space: pre-line; height: 100%; display: grid; align-content: center; font-size: clamp(1.7rem, 2.5vw, 2.3rem); font-weight: 640; line-height: 1.08; letter-spacing: -.035em; color: var(--bright); text-wrap: balance; animation: rise .6s var(--out) both; }
 @keyframes type { from { clip-path: inset(0 0 100% 0); } }
 /* A dead process goes out as an old screen does. */
 .is-down .tube { background: #000; }
@@ -109,6 +109,7 @@ pub fn css() -> str {
 }
 @media (max-width: 420px) {
   .kill-cap { font-size: 1.04rem; }
+  .kill-verdict { max-width: 16em; }
   .row { grid-template-columns: 1.7em 4.9em minmax(0, 1fr) auto; gap: 7px; padding: 0 8px; font-size: .8rem; }
 }
 "#

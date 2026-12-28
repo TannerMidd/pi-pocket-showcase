@@ -8,13 +8,20 @@ priv fn finish(mut t: Team, allow: bool) -> Vec<u32> {
             match h {
                 .Reported(i) => order.push(i),
                 .Asked(i) => { assert t.answer(i.to_u64(), allow) }
-                .Merged => return order,
-                .Paused(_) => {}
+                .Settled => return order,
+                .Paused(_) | .Accepted(_) => {}
             }
         }
     }
     assert false
     order
+}
+
+/// The lead's calls after it was asked to accept.
+priv fn accept_all(mut t: Team) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for _ in 0..200 { for h in t.step(50.0) { if h is .Accepted(i) { out.push(i) } } }
+    out
 }
 
 test "7 sessions run at the same time and report at different times" {
@@ -26,7 +33,7 @@ test "7 sessions run at the same time and report at different times" {
     let sorted = order.clone()
     sorted.sort()
     assert order != sorted
-    assert t.merged()
+    assert t.settled()
     assert t.reported() == 7
 }
 
@@ -74,7 +81,9 @@ test "a call that waits for a person holds only its own session" {
     assert t.all[2].phase == .Waiting
     assert t.all[2].progress() == at
     assert t.all[0].phase == .Reported
-    assert !t.merged()
+    assert !t.settled()
+    // The exact text that the real guard asks about.
+    assert COMMAND == "find photos/originals -name '*.jpg' -delete"
     assert t.answer(2, false)
     assert !t.answer(2, true)
     let _ = finish(mut t, true)
@@ -82,11 +91,20 @@ test "a call that waits for a person holds only its own session" {
     assert !t.report(2).contains("are gone")
 }
 
+test "an allowed delete reports the files that the command deletes, and no more" {
+    let t = Team.new()
+    let _ = t.start(2)
+    let _ = finish(mut t, true)
+    assert t.report(2).contains("The original .jpg files are gone.")
+    assert !t.report(2).contains("still there")
+}
+
 test "a message to an idle session starts its run again, and it reports again" {
     let t = Team.new()
     let _ = t.start(6)
     let _ = finish(mut t, true)
     assert t.accept()
+    assert accept_all(mut t) == [6u32]
     assert t.accepted()
     assert t.send(6, "Make it coral")
     assert t.all[6].phase == .Working
@@ -99,19 +117,50 @@ test "a message to an idle session starts its run again, and it reports again" {
     assert t.accept()
 }
 
+test "the lead accepts one session for each call, not all at once" {
+    let t = Team.new()
+    for i in 0..3 { assert t.start(i) }
+    let _ = finish(mut t, true)
+    assert t.accept()
+    // The request alone accepts nothing.
+    assert t.taken() == 0
+    assert !t.accept()
+    for _ in 0..10 {
+        let was = t.taken()
+        let _ = t.step(ACCEPT_MS)
+        assert t.taken() <= was + 1
+    }
+    assert t.accepted()
+    assert !t.accepting
+    assert !t.accept()
+}
+
+test "a session that gets a message is not accepted until it ends again" {
+    let t = Team.new()
+    for i in 0..3 { assert t.start(i) }
+    let _ = finish(mut t, true)
+    assert t.accept()
+    let _ = t.step(ACCEPT_MS)
+    assert t.send(1, "One more thing")
+    assert accept_all(mut t).contains(2)
+    assert !t.all[1].accepted
+    assert !t.accepted()
+    assert !t.accepting
+}
+
 test "nothing is accepted before every report is in" {
     let t = Team.new()
     assert !t.accept()
-    assert !t.merged()
+    assert !t.settled()
     let _ = t.start(0)
     let _ = t.start(1)
     assert !t.accept()
     let _ = finish(mut t, true)
     assert t.accept()
-    assert !t.accept()
+    let _ = accept_all(mut t)
     // Another session opens the line again; the others stay accepted.
     assert t.start(3)
-    assert !t.merged()
+    assert !t.settled()
     assert t.all[0].accepted
 }
 

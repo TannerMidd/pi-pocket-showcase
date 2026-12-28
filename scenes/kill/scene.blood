@@ -18,6 +18,8 @@ pub struct State {
     pub can_store: bool
     /// Storage has answered.
     pub loaded: bool
+    /// The first step is in storage. It goes there when it starts, not when it ends.
+    pub recorded: bool
     /// Counts restarts, so a timer of an older one changes nothing.
     pub life: u32
 }
@@ -33,7 +35,7 @@ priv const DOWN_MS: u32 = 1500
 priv const BOOT_MS: u32 = 1500
 
 pub fn new(_init: str) -> State {
-    State { tick: kit.Ticker.new(), run: Run.new(), pid: 4127, can_store: true, loaded: false, life: 0 }
+    State { tick: kit.Ticker.new(), run: Run.new(), pid: 4127, can_store: true, loaded: false, recorded: false, life: 0 }
 }
 
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
@@ -49,7 +51,11 @@ priv fn save(s: State, mut cmds: web.Cmds<Msg>) { cmds.storage_set(kit.RUN_KEY, 
 
 /// Tells the line what this scene does now.
 priv fn tell(s: State, mut cmds: web.Cmds<Msg>) {
-    kit.line_set(mut cmds, .Kill, if s.run.phase == .Running { .Working } else { .Idle })
+    kit.line_set(mut cmds, .Kill, match s.run.phase {
+        .Running => .Working,
+        .Stopped => .Dead,
+        _ => .Idle,
+    })
 }
 
 priv fn boot(mut s: State, mut cmds: web.Cmds<Msg>) {
@@ -70,7 +76,7 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
             true
         }
         .Again => {
-            if s.run.phase != .Done { return false }
+            if s.run.phase != .Done && s.run.phase != .Stopped { return false }
             s.run = Run.new()
             save(s, mut cmds)
             tell(s, mut cmds)
@@ -96,6 +102,10 @@ pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
             // Twenty drawings each second are enough for text.
             let ms = s.tick.every(dt, 50.0)
             if ms == 0.0 || s.run.phase != .Running { return false }
+            if !s.recorded {
+                s.recorded = true
+                save(s, mut cmds)
+            }
             if s.run.step(ms) {
                 save(s, mut cmds)
                 kit.line_pulse(mut cmds, .Kill)
@@ -138,7 +148,11 @@ pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
 priv fn load(mut s: State, value: str, mut cmds: web.Cmds<Msg>) -> bool {
     let .Some(r) = Run.decode(value) else { return false }
     s.run = move r
-    if s.run.phase == .Done { return true }
+    s.recorded = true
+    if s.run.phase == .Done || s.run.phase == .Stopped {
+        tell(s, mut cmds)
+        return true
+    }
     s.run.crash()
     s.run.reloaded = true
     s.life += 1

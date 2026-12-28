@@ -11,8 +11,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 v.class("lead fi-past")
                 if s.past is .Some(p) {
                     v.text(p.words())
-                    if !p.finished {
-                        // Its clock stands still while nobody looks at it.
+                    if p.open() {
                         v.text(" ")
                         v.a("#kill") { v => v.text("Go back and watch it finish.") }
                     }

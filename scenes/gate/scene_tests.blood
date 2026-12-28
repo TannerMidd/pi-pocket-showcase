@@ -33,6 +33,23 @@ test "the server's HTML has the heading and the whole question" {
     assert html.contains("UPDATE orders SET shipping = 0 WHERE total = 5000")
 }
 
+test "the end counts every question, also one that a restart brought back" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    assert press(mut s, .Allow, mut cmds)
+    play(mut s, mut cmds, 200)
+    s.job.server(false)
+    assert words(s).0 == "The server is down."
+    s.job.server(true)
+    for _ in 0..2000 {
+        if s.job.done() { break }
+        let _ = press(mut s, .Allow, mut cmds)
+        play(mut s, mut cmds, 50)
+    }
+    assert s.job.yes == 4
+    assert words(s).0 == "Done. 4 questions."
+}
+
 test "a second press does not answer the next question" {
     let cmds = web.Cmds.new<Msg>()
     let s = open(mut cmds)

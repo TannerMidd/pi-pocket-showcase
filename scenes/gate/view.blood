@@ -12,7 +12,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 kit.title(mut v, .Gate, "Pi stops here. You decide.")
                 v.p { v =>
                     v.class("lead")
-                    v.text("Lancet Guard checks every command, write and edit on your own machine. When a call looks risky, the run waits for a person.")
+                    v.text("Lancet Guard checks Pi’s shell commands, writes and edits on your own machine. It lets a call run, blocks it, or asks you.")
                 }
             }
             v.div { v =>
@@ -259,13 +259,13 @@ priv fn side(s: State, mut v: web.View<Msg>) {
                 }
                 v.p { v =>
                     v.class("demo-note")
-                    v.text("The owner can set that a guest’s risky call needs a yes from someone else.")
+                    v.text("The owner can require someone else to approve a guest’s request.")
                 }
             }
         }
         v.p { v =>
             v.class("demo-note gate-demo")
-            v.text("A demo with the guard’s real answers to these exact calls. It is an extension, so it starts off in a new install. It asks about risk; it is not a sandbox.")
+            v.text("A demo with the guard’s real answers to these exact calls. Lancet Guard is off by default. It judges risk; it is not a sandbox.")
         }
     }
 }
@@ -307,17 +307,17 @@ pub fn words(s: State) -> (str, str) {
     let j = s.job
     let t = clock(j.waited)
     if !j.up {
-        return ("The server is down.", if j.asking() is .Some(_) { "The question is saved. It waits for you when the server is back." } else { "Pi goes on when it is back." })
+        return ("The server is down.", if j.asking() is .Some(_) { "Nothing runs without your answer. The guard asks again after the restart." } else { "Pi goes on when it is back." })
     }
     if j.asking() is .Some(c) {
-        if j.guest { return (c.wants(), "Your message led to this, so your yes does not count. Mia owns this server, and she has the question on her phone.") }
-        let how = if j.yes + j.no == 0 { "Press a button, or throw the card to one side." } else { "It can wait as long as you like." }
+        if j.guest { return (c.wants(), "Your message led to this, so your yes does not count. Mia, the demo owner, will approve it shortly.") }
+        let how = if j.again { "The server restarted, so the guard asks again." } else if j.yes + j.no == 0 { "Tap Allow or Deny. Here you can swipe too." } else { "It can wait as long as you like." }
         return (c.wants(), "Waiting for you: `$t`. $how")
     }
     let .Some(b) = j.open() else {
         let y = j.yes
         let n = j.no
-        return ("Done. 3 questions, no surprises.", "$y allowed, $n denied. Nothing else needed a person.")
+        return ("Done. ${y + n} questions.", "$y allowed, $n denied. Nothing else needed a person.")
     }
     let who = if b.by == .Owner { "Mia said yes." } else { "You said yes." }
     match b.what {
@@ -325,7 +325,7 @@ pub fn words(s: State) -> (str, str) {
         .Say(l) => match l {
             .Plan => ("Pi plans the work.", "Words need no approval. The next call does."),
             .Yes(_) => (if j.guest { "Mia said yes." } else { "You said yes." }, "The call runs, and Pi goes straight on."),
-            .No(_) => ("You said no.", "The call never ran. Pi was told, and takes another way."),
+            .No(_) => ("You said no.", "The call never ran. Pi saw your decision and tries another way."),
             .CutOff => ("The server is back.", "That call was cut off, so Pi makes a new one. The guard checks it again."),
         },
     }

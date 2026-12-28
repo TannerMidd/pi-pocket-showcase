@@ -51,6 +51,39 @@ test "a reload mid-run resumes from storage as a crash" {
     assert verdict(s).starts_with("You reloaded")
 }
 
+test "the first step is in storage while it runs, so an early reload is a crash too" {
+    let cmds = web.Cmds.new<Msg>()
+    let first = open("", mut cmds)
+    assert !first.recorded
+    play(mut first, mut cmds, 300)
+    assert first.recorded
+    assert first.run.open() == .Some(.AskRead)
+    let s = open(first.run.encode(), mut cmds)
+    assert s.run.phase == .Booting
+    assert host(mut s, web.HostEvent.decode(2, life_id(s) + 1, ""), mut cmds)
+    assert s.run.verdict == .Resent(.AskRead)
+}
+
+test "out of retries: the scene says so, and starts again on request" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open("", mut cmds)
+    for _ in 0..4 {
+        play(mut s, mut cmds, 200)
+        assert press(mut s, mut cmds)
+        assert host(mut s, web.HostEvent.decode(2, life_id(s), ""), mut cmds)
+        assert host(mut s, web.HostEvent.decode(2, life_id(s) + 1, ""), mut cmds)
+    }
+    assert s.run.phase == .Stopped
+    let v = web.View.new<Msg>()
+    draw(s, mut v)
+    let html = v.render_html(.Static)
+    assert html.contains("No retries left")
+    assert html.contains("Run it again")
+    assert on(mut s, .Again, web.Event.empty(), mut cmds)
+    assert s.run.phase == .Running
+    assert s.run.kills == 0
+}
+
 test "without storage the scene still runs, and says so" {
     let cmds = web.Cmds.new<Msg>()
     let s = new("")

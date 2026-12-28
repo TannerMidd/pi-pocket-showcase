@@ -66,7 +66,7 @@ priv fn person(s: State, w: Who, x: f32, on_line: bool, mut v: web.View<Msg>) {
     let k = who_class(w)
     v.li { v =>
         v.key("p$name")
-        v.class("crew-who $k${if on_line { "" } else { " is-viewer" }}${if drives { " is-driver" } else { "" }}${if s.ping == .Some(w) { " is-ping" } else { "" }}")
+        v.class("crew-who $k${if on_line { "" } else { " is-viewer" }}${if drives { " is-driver" } else { "" }}${if s.ping.contains(w) { " is-ping" } else { "" }}")
         let pct = std.f32.round(x * 100.0).to_i32()
         v.style_attr("--x:$pct")
         v.span { v =>
@@ -166,6 +166,12 @@ priv fn turn(s: State, t: Turn, mut v: web.View<Msg>) {
                 let live = t.mark == .Live
                 if t.act.tool.is_empty() {
                     kit.pi_says(mut v, if live { said(t.act.text, s.room.progress()) } else { t.act.text.clone() }, live)
+                    if t.mark == .Stopped {
+                        v.p { v =>
+                            v.class("crew-stopped")
+                            v.text("Stopped.")
+                        }
+                    }
                 } else {
                     let mark: kit.StepMark = match t.mark {
                         .Live => .Running,
@@ -183,19 +189,6 @@ priv fn turn(s: State, t: Turn, mut v: web.View<Msg>) {
             }
         }
     }
-}
-
-/// The words that have arrived.
-pub fn said(all: str, p: f32) -> str {
-    let words = all.split(" ")
-    let q = std.f32.clamp((p - 0.15) / 0.7, 0.0, 1.0)
-    let n: u64 = std.f32.floor(words.len().to_f32() * q).to_u64()
-    let out = std.bytes.Bytes.new()
-    for i in 0..n {
-        if i > 0 { out.push_byte(' ') }
-        out.push_str(words[i])
-    }
-    std.text.from_utf8_lossy(out.view_of())
 }
 
 /// Everything between the conversation and the lower edge: who types, who drives, what waits, and the message box.
@@ -218,7 +211,7 @@ priv fn dock(s: State, mut v: web.View<Msg>) {
             v.p { v =>
                 v.key("blocked")
                 v.class("crew-blocked")
-                v.text(if s.room.person(.You).steers { "Only the driver sends to Pi now." } else { "You are view only. You can read and chat, but Pi does not take your messages." })
+                v.text(if s.room.person(.You).steers { "Only the driver sends to Pi now." } else { if s.room.halted { "You are view only now, so Pi stopped your run. You can still read and chat." } else { "You are view only. You can read and chat, but not send to Pi." } })
             }
         }
     }
@@ -265,6 +258,8 @@ priv fn pick(s: State, m: Mode, mut v: web.View<Msg>) {
     v.button { v =>
         v.type_attr("button")
         v.aria("pressed", if s.mode == m { "true" } else { "false" })
+        // It keeps the focus while Pi is free.
+        v.aria("disabled", if s.room.busy() { "false" } else { "true" })
         v.on_click(.Pick(m))
         v.text(m.label())
     }
@@ -382,7 +377,7 @@ priv fn foot(s: State, mut v: web.View<Msg>) {
                 kit.icon(mut v, .Shield)
                 v.span { v =>
                     v.strong { v => v.text("Steering means shell access. ") }
-                    v.text("Whoever steers can run commands on your computer, as you. Let only people steer whom you would trust at your keyboard.")
+                    v.text("Whoever steers can run commands on your computer, as you. Only let people steer if you’d trust them at your keyboard.")
                 }
             }
             v.p { v =>

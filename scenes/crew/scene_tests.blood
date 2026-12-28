@@ -54,6 +54,35 @@ test "an interrupt goes back to steer after one use, and the line breaks for a m
     assert s.draft == DRAFTS[1]
 }
 
+test "an interrupt that was not used goes back to steer when the run ends" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    s.room = last_words()
+    assert press(mut s, .Pick(.Interrupt), mut cmds)
+    play(mut s, mut cmds, 200)
+    assert s.mode == .Interrupt
+    play(mut s, mut cmds, 3000)
+    assert !s.room.busy()
+    assert s.mode == .Steer
+    // While Pi is free there is nothing to choose.
+    assert !press(mut s, .Pick(.Interrupt), mut cmds)
+    assert s.mode == .Steer
+}
+
+test "a stopped answer says so" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    s.room = last_words()
+    let _ = s.room.step(900.0)
+    assert press(mut s, .Pick(.Interrupt), mut cmds)
+    assert press(mut s, .Sent, mut cmds)
+    let v = web.View.new<Msg>()
+    draw(s, mut v)
+    let html = v.render_html(.Static)
+    assert html.contains("Stopped.")
+    assert !html.contains("discount codes now.")
+}
+
 test "every button at every moment, many times" {
     let cmds = web.Cmds.new<Msg>()
     let s = open(mut cmds)

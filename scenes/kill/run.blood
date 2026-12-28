@@ -1,5 +1,6 @@
 /// The simulated run, without any drawing. It follows Pi Pocket's real rules (`docs/features.md`, "Durable runs"):
-/// each step is recorded before it starts and committed when it ends. After a crash, a model request is sent again, a
+/// each step is recorded before it starts and committed when it ends. After a crash, a model request is sent again
+/// (3 times at most, Pi's default for retries; then the run ends with everything it saved), a
 /// tool that is safe to replay runs again, and any other tool call is closed as interrupted and never started twice.
 namespace kill
 
@@ -170,6 +171,8 @@ pub enum Phase {
     /// A new process reads the ledger.
     Booting
     Done
+    /// A request was cut off once more than it has retries. The run ended there.
+    Stopped
 }
 
 /// What the last restart did.
@@ -180,7 +183,12 @@ pub enum Verdict {
     Replayed(Step)
     Told(Step)
     NothingOpen
+    /// No retry was left for this request.
+    GaveUp(Step)
 }
+
+/// How often an interrupted model request is sent again. Pi's default for `retry.maxRetries`.
+pub const RETRIES: u32 = 3
 
 pub struct Run {
     /// On disk: survives a crash.
@@ -210,6 +218,18 @@ pub fn Run.open(r: Run) -> Option<Step> {
     let n = r.rows.len()
     if n > 0 && r.rows[n - 1].state == .Open { .Some(r.rows[n - 1].step) } else { .None }
 }
+
+/// How often the step that runs now was started.
+pub fn Run.starts(r: Run) -> u32 { if r.open() is .Some(_) { r.rows[r.rows.len() - 1].starts } else { 0 } }
+
+/// A model request in its last try: one more crash ends the run.
+pub fn Run.last_try(r: Run) -> bool {
+    let .Some(s) = r.open() else { return false }
+    s.replay() == .Resend && r.starts() > RETRIES
+}
+
+/// Where a run without an open step ended.
+priv fn Run.ended(r: Run) -> Phase { if r.rows[r.rows.len() - 1].state == .Cut { .Stopped } else { .Done } }
 
 /// 0 to 1 through the step that runs now.
 pub fn Run.progress(r: Run) -> f32 {
@@ -266,14 +286,20 @@ pub fn Run.boot(mut r: Run) { r.phase = .Booting }
 /// The new process has read the ledger and goes on.
 pub fn Run.resume(mut r: Run) {
     let .Some(s) = r.open() else {
-        r.verdict = .NothingOpen
-        r.phase = .Done
+        r.phase = r.ended()
+        r.verdict = if r.phase == .Stopped { .GaveUp(r.rows[r.rows.len() - 1].step) } else { .NothingOpen }
         return
     }
     r.phase = .Running
     let n = r.rows.len() - 1
     match s.replay() {
         .Resend => {
+            if r.rows[n].starts > RETRIES {
+                r.rows[n].state = .Cut
+                r.phase = .Stopped
+                r.verdict = .GaveUp(s)
+                return
+            }
             r.rows[n].starts += 1
             r.verdict = .Resent(s)
         }
@@ -329,8 +355,9 @@ pub fn Run.decode(raw: str) -> Option<Run> {
         r.todo.push(step)
     }
     if r.open() is .None {
-        if !r.todo.is_empty() { return .None }
-        r.phase = .Done
+        r.phase = r.ended()
+        if r.phase == .Done && !r.todo.is_empty() { return .None }
+        if r.phase == .Stopped { r.verdict = .GaveUp(r.rows[r.rows.len() - 1].step) }
     }
     .Some(move r)
 }

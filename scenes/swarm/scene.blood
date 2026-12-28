@@ -36,7 +36,7 @@ pub struct State {
     pub busy: bool
     /// Time to the next look at the layout.
     pub measure: f32
-    /// When the work was accepted. "Start over" takes the place of that button, so a double press must not reach it.
+    /// When the lead accepted the last session. "Start over" takes the place of that button, so a double press must not reach it.
     pub accepted: f32
     /// Runs in this visit: a key that makes the rows new after "Start over".
     pub round: u32
@@ -67,7 +67,7 @@ priv fn place(mut cmds: web.Cmds<Msg>) {
 
 /// Tells the line what this scene does now.
 priv fn tell(mut s: State, mut cmds: web.Cmds<Msg>) {
-    let busy = s.team.started() > 0 && !s.team.merged()
+    let busy = s.team.started() > 0 && !s.team.settled()
     if busy != s.busy {
         s.busy = busy
         kit.line_set(mut cmds, .Swarm, if busy { .Working } else { .Idle })
@@ -153,7 +153,6 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
         .Deny(i) => answer(mut s, i, false, mut cmds),
         .Accept => {
             if !s.team.accept() { return false }
-            s.accepted = s.tick.now
             kit.line_pulse(mut cmds, .Swarm)
             tell(mut s, mut cmds)
             cmds.focus_sel_no_scroll("#swarm-say")
@@ -248,7 +247,14 @@ priv fn frame(mut s: State, dt: f32, dpr: f32, mut cmds: web.Cmds<Msg>) -> bool 
                 s.tree.report(i.to_u64())
                 kit.line_pulse(mut cmds, .Swarm)
             }
-            if h is .Merged { kit.line_pulse(mut cmds, .Swarm) }
+            if h is .Accepted(i) {
+                s.tree.report(i.to_u64())
+                if s.team.accepted() {
+                    s.accepted = s.tick.now
+                    kit.line_pulse(mut cmds, .Swarm)
+                }
+            }
+            if h is .Settled { kit.line_pulse(mut cmds, .Swarm) }
         }
         if changed { tell(mut s, mut cmds) }
     }

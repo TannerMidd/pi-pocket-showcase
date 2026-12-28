@@ -60,7 +60,7 @@ pub struct ChatHead {
     pub name: str
     pub folder: str
     pub branch: str
-    /// How many people are here, such as "2 here". Empty hides it.
+    /// How many people are here, such as "2 here". One person with two devices is one. Empty hides it.
     pub here: str = ""
 }
 

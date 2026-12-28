@@ -39,8 +39,8 @@ pub struct State {
     /// What just happened to the visitor's message.
     pub told: str
     pub told_for: f32
-    /// Whose avatar flashes, and for how long.
-    pub ping: Option<Who>
+    /// Whose avatars flash, and for how long.
+    pub ping: Vec<Who>
     pub ping_for: f32
     /// What the line was told last.
     pub line: kit.LineState
@@ -66,7 +66,7 @@ pub fn new(_init: str) -> State {
     State {
         tick: kit.Ticker.new(), room: move room, mode: .Steer, draft: DRAFTS[0], draft_no: 0,
         side_draft: SIDE_DRAFTS[0], side_no: 0, side: false, seen: 1, age: 0.0, sends: 0, told: "", told_for: 0.0,
-        ping: .None, ping_for: 0.0, line, gather: 0.0, swing: 0.0, broke: 0.0,
+        ping: [], ping_for: 0.0, line, gather: 0.0, swing: 0.0, broke: 0.0,
     }
 }
 
@@ -102,16 +102,16 @@ priv fn tell(mut s: State, mut cmds: web.Cmds<Msg>) {
 
 priv fn heard(mut s: State, e: Event, mut cmds: web.Cmds<Msg>) {
     match e {
-        .Landed(w) => {
-            s.ping = .Some(w)
+        .Landed => {
+            s.ping = s.room.landed.clone()
             s.ping_for = 900.0
             kit.line_pulse(mut cmds, .Crew)
-            if w == .You { s.tell_you(landed(s.room)) }
+            if s.ping.contains(.You) { s.tell_you(landed(s.room)) }
         }
         .Broke => {
             s.broke = BROKE_MS
             kit.line_set(mut cmds, .Crew, .Dead)
-            s.ping = .Some(.You)
+            s.ping = [Who.You]
             s.ping_for = 900.0
         }
         _ => {}
@@ -132,8 +132,8 @@ priv fn landed(r: Room) -> str {
             out = match via {
                 .Direct => "Pi was free, so it started at once.",
                 .Sent(m) => match m {
-                    .Steer => "Your steer joined after the open step.",
-                    .Queue => "Your message waited for the end of the run.",
+                    .Steer => "Pi got your message after that step.",
+                    .Queue => "Pi got your message when the run ended.",
                     .Interrupt => "The run stopped, and your message went first.",
                 },
             }
@@ -144,17 +144,21 @@ priv fn landed(r: Room) -> str {
 
 pub fn shows_wheel(s: State) -> bool { s.sends > 0 || s.age > WHEEL_AFTER || s.room.turn_taking }
 
+/// An interrupt is for the run it was chosen in. An unused one must not stop the next run.
+priv fn rest_mode(mut s: State) { if s.mode == .Interrupt && !s.room.busy() { s.mode = .Steer } }
+
 pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
     match msg {
         .Typed => s.draft = ev.value.clone(),
         .SideTyped => s.side_draft = ev.value.clone(),
         .Pick(m) => {
+            // As in the product, there is a choice only while Pi works.
+            if !s.room.busy() { return false }
             s.mode = m
             s.told_for = 0.0
         }
         .Sent => {
             let text = s.draft.clone()
-            let busy = s.room.busy()
             let e = s.room.send(.You, s.mode, text)
             if e == .Nothing { return false }
             s.sends += 1
@@ -162,7 +166,7 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
             s.draft = DRAFTS[s.draft_no]
             if e == .Broke { s.tell_you("The run stopped, and your message went first.") }
             // An interrupt is for one use, so that the next message does not stop a run by habit.
-            if busy && s.mode == .Interrupt { s.mode = .Steer }
+            if s.mode == .Interrupt { s.mode = .Steer }
             heard(mut s, e, mut cmds)
         }
         .SideSent => {
@@ -189,9 +193,11 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
         }
         .Role => {
             let on = !s.room.person(.You).steers
-            if !s.room.set_steers(.You, on) { return false }
+            let e = s.room.set_steers(.You, on)
+            if e == .Nothing { return false }
             s.told_for = 0.0
-            tell(mut s, mut cmds)
+            heard(mut s, e, mut cmds)
+            rest_mode(mut s)
         }
         .Tab(side) => s.side = side,
         .Move => {
@@ -233,6 +239,7 @@ pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
             s.age += ms
             let driver = s.room.driver
             let e = s.room.step(ms)
+            rest_mode(mut s)
             if s.side { s.seen = notes(s.room) }
             if s.room.driver != driver { s.swing = SWING_MS }
             if e != .Nothing { heard(mut s, e, mut cmds) }
@@ -269,7 +276,7 @@ priv fn motion(mut s: State, dt: f32, mut cmds: web.Cmds<Msg>) -> bool {
     if s.ping_for > 0.0 {
         s.ping_for -= dt
         if s.ping_for <= 0.0 {
-            s.ping = .None
+            s.ping = []
             dirty = true
         }
     }

@@ -59,7 +59,7 @@ priv fn lead(s: State, mut v: web.View<Msg>) {
             v.aria("disabled", if s.team.next() is .None { "true" } else { "false" })
             v.on_click(.Next)
             kit.icon(mut v, .Branch)
-            v.text(if s.team.next() is .None { "All $n are started" } else { "Start a linked session" })
+            v.text(if s.team.next() is .None { "All $n sessions started." } else { "Start a linked session" })
         }
     }
 }
@@ -118,7 +118,7 @@ pub fn now(s: State, i: u64) -> str {
         .Planned => "Not started",
         .Working => w.now(),
         .Waiting => "Waits for you",
-        .Reported => s.team.report(i),
+        .Reported => if w.accepted { "Accepted. Its branch stays." } else { s.team.report(i) },
     }
 }
 
@@ -127,7 +127,14 @@ priv fn ask(n: u32, mut v: web.View<Msg>) {
     v.div { v =>
         v.key("ask")
         v.class("swarm-ask")
-        v.code { v => v.text(COMMAND) }
+        v.code { v =>
+            // A line can break between the words only, so that "-name" stays whole.
+            let words = COMMAND.split(" ")
+            for i in 0..words.len() {
+                if i > 0 { v.text(" ") }
+                v.span { v => v.text(words[i]) }
+            }
+        }
         v.button { v =>
             v.type_attr("button")
             v.class("swarm-allow")
@@ -220,7 +227,11 @@ pub fn count(s: State) -> str {
     let r = s.team.reported()
     if n == 0 { return "One run, for now." }
     if s.team.accepted() { return if n == 1 { "Accepted." } else { "All $n accepted." } }
-    if s.team.merged() { return if n == 1 { "The report is in." } else { "All $n reports are in." } }
+    if s.team.accepting {
+        let k = s.team.taken()
+        return "$k of $n accepted."
+    }
+    if s.team.settled() { return if n == 1 { "The report is in." } else { "All $n reports are in." } }
     if r == 0 && s.team.waiting() > 0 {
         let w = s.team.working()
         return if w == 0 { "1 session waits." } else { "$w at work, 1 waits." }
@@ -234,10 +245,11 @@ pub fn detail(s: State) -> str {
     if s.team.waiting() > 0 {
         return if s.team.working() > 0 { "One session waits for you. The others go on." } else { "One session waits for you. Allow its command, or deny it." }
     }
-    if s.team.accepted() { return "The sessions stay in the list, and the branches stay in git. A clean worktree goes after 2 hours without activity." }
-    if s.team.merged() { return "One run again. Send a session another message, or accept the work." }
+    if s.team.accepted() { return "Nothing is merged: the code stays on its branches. By default, a clean worktree is removed after 2 idle hours." }
+    if s.team.accepting { return "The lead accepts one session at a time." }
+    if s.team.settled() { return "The code is still on its own branches. Send a session another message, or have the lead accept." }
     if s.team.reported() == 0 { return "Open one to see its worktree and steer it." }
-    "Each report goes to the lead as soon as its session ends."
+    "Each report reaches the lead at its next pause."
 }
 
 priv fn say(s: State, mut v: web.View<Msg>) {
@@ -255,7 +267,7 @@ priv fn say(s: State, mut v: web.View<Msg>) {
             }
             v.p { v => v.text(detail(s)) }
         }
-        if s.team.merged() {
+        if s.team.settled() && !s.team.accepting {
             v.div { v =>
                 v.key("done")
                 v.class("swarm-done")
@@ -267,14 +279,14 @@ priv fn say(s: State, mut v: web.View<Msg>) {
                 } else {
                     kit.button(mut v, .Quiet, .Accept) { v =>
                         kit.icon(mut v, .Check)
-                        v.text("Accept the work")
+                        v.text("Have the lead accept")
                     }
                 }
             }
         }
         v.p { v =>
             v.class("demo-note")
-            v.text("A demo with 7 small jobs. Pi Pocket itself sets no limit on linked sessions. Agent Teams and Lancet Guard, which asks before risky commands, are extensions: turn them on first. A new install starts with extensions off.")
+            v.text("A demo with 7 small jobs. Your team can be bigger: the number of sessions has no limit, and all of them share the lead’s budget. Agent Teams and Lancet Guard, which asks before risky commands, are extensions. Both start off.")
         }
     }
 }
