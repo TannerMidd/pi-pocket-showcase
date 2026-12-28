@@ -10,7 +10,7 @@ pub fn css() -> str {
 
 .scene-finale { display: flex; flex-direction: column; padding-top: clamp(76px, 10vh, 130px); padding-bottom: 20px; }
 .fi-wrap { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.fi-past { min-height: 1.5em; margin-top: 18px; }
+.fi-past { text-wrap: balance; min-height: 1.5em; margin-top: 18px; }
 
 .fi-stage { width: 100%; margin: auto 0; padding: 8px 0 18px; }
 .fi-cmd { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; width: 100%; height: clamp(150px, 21vw, 290px); font: 600 calc(min(100vw - 2 * var(--gutter), var(--wide)) / (var(--n) + 1.4) / .55)/1.22 var(--mono); letter-spacing: -.05em; color: var(--bright); white-space: pre; border-radius: var(--r-3); user-select: text; }
@@ -18,15 +18,17 @@ pub fn css() -> str {
 .fi-cursor { position: relative; flex: none; width: .56em; height: 1.02em; margin-left: .07em; background: var(--accent); border-radius: .05em; box-shadow: 0 0 .5em -.05em var(--accent); transition: transform .2s var(--snap); }
 .fi-cmd:hover .fi-cursor { transform: scaleY(1.1); }
 .fi-cmd:active .fi-cursor { transform: scale(.86); }
-.fi-ring { position: absolute; left: 50%; top: 50%; width: 1em; height: 1em; margin: -.5em; border-radius: 50%; border: 2px solid var(--ok); animation: fi-ring .9s .3s var(--out) both; pointer-events: none; }
-@keyframes fi-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(7); opacity: 0; } }
+[data-server="down"] .fi-cursor { background: var(--muted); box-shadow: none; }
+.fi-ring { position: absolute; left: 50%; top: 50%; width: 7em; height: 7em; margin: -3.5em; border-radius: 50%; border: 3px solid var(--ok); animation: fi-ring .9s .3s var(--out) both; pointer-events: none; }
+@keyframes fi-ring { from { transform: scale(.06); opacity: 1; } 60% { opacity: .8; } to { transform: scale(1); opacity: 0; } }
 
 .fi-hint { color: var(--muted); font-size: var(--t-small); }
 .fi-hint.is-copied { color: var(--ok); }
 
 .fi-ways { display: grid; grid-template-columns: auto auto; gap: 6px; padding: 6px; border-radius: var(--r-3); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); }
 .fi-way { display: grid; gap: 3px; padding: 11px 20px 12px; border-radius: var(--r-2); text-align: left; color: var(--muted); transition: background .16s, color .16s; }
-.fi-way strong { font-weight: 600; font-size: 1.1rem; }
+.fi-way { grid-template-columns: auto auto; justify-content: start; column-gap: .9ch; }
+.fi-way strong { grid-column: 1 / -1; font-weight: 600; font-size: 1.1rem; }
 .fi-way code { font-size: .8rem; }
 .fi-way:hover { color: var(--bright); }
 .fi-way.is-on { background: var(--raised); color: var(--bright); }
@@ -39,8 +41,16 @@ pub fn css() -> str {
 .fi-foot nav a:hover { color: var(--accent); }
 .fi-foot p a { color: var(--link); }
 
+@media (max-width: 899px) {
+  .ln-finale-1 { left: calc(100% + 6px); top: 11%; width: 18px; height: 10px; }
+}
 @media (max-width: 640px) {
-  .fi-way { padding: 11px 13px 12px; }
+  .scene-finale { padding-top: 84px; }
+  .fi-way code { font-size: .7rem; white-space: nowrap; }
+  .fi-way { grid-template-columns: auto; }
+  .fi-way code + code { margin-top: -1px; }
+  .fi-foot p { text-wrap: pretty; }
+  .fi-way { padding: 11px 11px 12px; align-content: start; }
   .fi-foot { justify-content: flex-start; }
 }
 "#

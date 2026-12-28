@@ -16,8 +16,8 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 v.class("fi-ways")
                 v.role("group")
                 v.aria_label("Which command")
-                way(s, .Try, "Try it", "npx pi-pocket", mut v)
-                way(s, .Keep, "Keep it", "npm install -g pi-pocket, then pi-pocket", mut v)
+                way(s, .Try, "Try it", "npx pi-pocket", "", mut v)
+                way(s, .Keep, "Keep it", "npm install -g pi-pocket,", "then pi-pocket", mut v)
             }
             v.div { v =>
                 v.class("fi-facts")
@@ -92,7 +92,7 @@ priv fn cursor(s: State, mut v: web.View<Msg>) {
         v.class("fi-cursor")
         v.aria_hidden()
         kit.anchor(mut v, .Finale, 3)
-        if n > 0 {
+        if s.copied {
             v.span { v =>
                 v.key("ring$n")
                 v.class("fi-ring")
@@ -101,7 +101,7 @@ priv fn cursor(s: State, mut v: web.View<Msg>) {
     }
 }
 
-priv fn way(s: State, w: Way, name: str, cmd: str, mut v: web.View<Msg>) {
+priv fn way(s: State, w: Way, name: str, cmd: str, next: str, mut v: web.View<Msg>) {
     let on = s.typer.way == w
     v.button { v =>
         v.type_attr("button")
@@ -110,5 +110,6 @@ priv fn way(s: State, w: Way, name: str, cmd: str, mut v: web.View<Msg>) {
         v.on_click(.Pick(w))
         v.strong { v => v.text(name) }
         v.code { v => v.text(cmd) }
+        if !next.is_empty() { v.code { v => v.text(next) } }
     }
 }
