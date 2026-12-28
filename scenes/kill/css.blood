@@ -47,7 +47,7 @@ pub fn css() -> str {
 
 .pane-head { display: flex; align-items: baseline; gap: 9px; padding-bottom: 12px; font-size: .95rem; color: var(--muted); }
 .pane-head strong { color: var(--bright); font-weight: 620; }
-.pane-head code { margin-left: auto; }
+.pane-head code { font-size: .84em; }
 .pane-head .ico { align-self: center; color: var(--ok); }
 
 .tube { position: relative; height: 176px; padding: 16px 18px; background: var(--bg); border-radius: var(--r-3); overflow: hidden; box-shadow: 0 0 0 1px var(--edge); }
@@ -58,6 +58,7 @@ pub fn css() -> str {
 .now-says { font: 400 1.16rem/1.5 var(--sans); color: var(--bright); text-wrap: pretty; }
 .now-live::after { content: ""; display: inline-block; width: .55em; height: 1em; margin-left: 4px; vertical-align: -.14em; background: var(--accent); }
 .tube-boot { font-family: var(--mono); font-size: .92rem; line-height: 1.9; white-space: pre-line; color: var(--link); animation: type 1.3s steps(12) both; }
+.tube-done { height: 100%; display: grid; align-content: center; font-size: clamp(1.7rem, 2.5vw, 2.3rem); font-weight: 640; line-height: 1.08; letter-spacing: -.035em; color: var(--bright); text-wrap: balance; animation: rise .6s var(--out) both; }
 @keyframes type { from { clip-path: inset(0 0 100% 0); } }
 /* A dead process goes out as an old screen does. */
 .is-down .tube { background: #000; }
@@ -88,11 +89,12 @@ pub fn css() -> str {
 .is-boot .row:nth-child(8) { animation-delay: .56s; } .is-boot .row:nth-child(9) { animation-delay: .64s; }
 .is-boot .row:nth-child(10) { animation-delay: .72s; } .is-boot .row:nth-child(11) { animation-delay: .8s; }
 @keyframes scan { 40% { background: color-mix(in srgb, var(--link) 38%, var(--bg)); } }
-.kill-disk .demo-note { margin-top: 16px; max-width: 40em; }
+.kill-disk .demo-note { margin-top: 10px; max-width: 40em; }
 
 @media (min-width: 900px) {
   .kill-grid { grid-template: "head head head" auto "mem trigger disk" 1fr / minmax(0, 1fr) auto minmax(0, 1.12fr); column-gap: clamp(28px, 3.6vw, 64px); }
   .kill-head { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: end; padding-bottom: 20px; }
+  .pane-head code { margin-left: auto; }
   .kill-trigger { width: 300px; }
   .kill-say { min-height: 9.5em; }
   .tube { height: 232px; padding: 18px 20px; }

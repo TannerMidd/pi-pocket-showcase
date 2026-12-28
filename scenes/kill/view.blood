@@ -98,7 +98,7 @@ pub fn hint(s: State) -> str {
     match s.run.phase {
         .Down => return "Everything in memory is gone.",
         .Booting => return "A new process reads the file.",
-        .Done => return "The run is finished. A press now cuts nothing off.",
+        .Done => return "Press now, and nothing is cut off.",
         .Running => {}
     }
     let .Some(step) = s.run.open() else { return "" }
@@ -114,8 +114,7 @@ pub fn verdict(s: State) -> str {
     let k = s.run.kills
     if s.run.phase == .Down { return "" }
     if s.run.phase == .Done {
-        if k == 0 { return "Finished, and nobody touched the server." }
-        return if k == 1 { "Killed once. Finished anyway." } else { "Killed $k times. Finished anyway." }
+        return if k == 0 { "The run is done. Run it again, and press the button this time." } else { "Every step is in the ledger, and no unsafe call ran twice." }
     }
     let lead = if s.run.reloaded { "You reloaded the page. The run came back from your browser’s storage. " } else { "" }
     let said = match s.run.verdict {
@@ -165,8 +164,9 @@ priv fn memory(s: State, mut v: web.View<Msg>) {
                 },
                 .Done => v.p { v =>
                     v.key("done")
-                    v.class("tube-boot")
-                    v.text("The run is over. Every step is on disk.")
+                    v.class("tube-done")
+                    let k = s.run.kills
+                    v.text(if k == 0 { "Finished. Nobody touched the server." } else if k == 1 { "Killed once. Finished anyway." } else { "Killed $k times. Finished anyway." })
                 },
                 .Running => now(s, mut v),
             }
@@ -245,6 +245,10 @@ priv fn disk(s: State, mut v: web.View<Msg>) {
             } else {
                 "A demo with Pi Pocket’s real rules. Your browser blocks storage, so a reload starts a new run."
             })
+        }
+        v.p { v =>
+            v.class("demo-note")
+            v.text("Schedules are an extension. A new install starts with extensions off, so turn them on first.")
         }
     }
 }
