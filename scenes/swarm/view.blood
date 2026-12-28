@@ -127,7 +127,14 @@ priv fn ask(n: u32, mut v: web.View<Msg>) {
     v.div { v =>
         v.key("ask")
         v.class("swarm-ask")
-        v.code { v => v.text(COMMAND) }
+        v.code { v =>
+            // A line can break between the words only, so that "-name" stays whole.
+            let words = COMMAND.split(" ")
+            for i in 0..words.len() {
+                if i > 0 { v.text(" ") }
+                v.span { v => v.text(words[i]) }
+            }
+        }
         v.button { v =>
             v.type_attr("button")
             v.class("swarm-allow")

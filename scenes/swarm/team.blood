@@ -39,8 +39,9 @@ pub struct Step {
 
 priv fn step(text: str, ms: f32) -> Step { Step { text: text.clone(), ms, need: .Nothing } }
 
-/// The command that waits for a person in the photo job.
-pub const COMMAND: str = "rm -r photos/originals"
+/// The command that waits for a person in the photo job. `specpi-lancet-guard` 0.7.0 answers "ask" for exactly this text
+/// (score 0.98). A small change can turn that into "allow", so do not edit it.
+pub const COMMAND: str = "find photos/originals -name '*.jpg' -delete"
 
 pub fn job(i: u64) -> Job {
     match i {
@@ -66,7 +67,7 @@ pub fn job(i: u64) -> Job {
             title: "Smaller product photos",
             branch: "pocket/smaller-product-photos-5be940",
             brief: "Make the product photos load fast.",
-            steps: [step("Makes smaller copies", 3600.0), Step { text: "Deletes the originals", ms: 2200.0, need: .Approval }, step("Checks each product page", 5000.0)],
+            steps: [step("Makes smaller copies", 3600.0), Step { text: "Deletes the original .jpg files", ms: 2200.0, need: .Approval }, step("Checks each product page", 5000.0)],
             report: "The product pages load the small photos.",
             hint: "Write alt text for each photo",
             hint_done: "Each photo has alt text.",
@@ -303,9 +304,9 @@ pub fn Team.answer(mut t: Team, i: u64, allow: bool) -> bool {
     if i >= t.all.len() || t.all[i].phase != .Waiting { return false }
     let k = t.all[i].step
     t.all[i].phase = .Working
-    let add = if allow { "The originals are gone." } else { "The originals are still there." }
+    let add = if allow { "The original .jpg files are gone." } else { "The original files are still there." }
     if !allow { t.all[i].steps[k].text = "Keeps the originals" }
-    t.all[i].log.push(Line { who: .You, text: if allow { "Allowed `rm`." } else { "Denied `rm`." } })
+    t.all[i].log.push(Line { who: .You, text: if allow { "Allowed the delete." } else { "Denied the delete." } })
     let had = t.all[i].extra.clone()
     t.all[i].extra = if had.is_empty() { add.clone() } else { "$had $add" }
     true
