@@ -214,6 +214,25 @@ Write CSS in `css.blood` as one raw string. Use only the color variables: `--des
 `--err`, `--ok`, `--plum`, `--mine`, `--add`, `--del`, `--hold`. Start each class with your scene id: all scenes share
 one style sheet.
 
+### Corners
+
+Corners are crisp, as in Pi Pocket. Use only these variables for `border-radius`:
+
+| Variable | Size | Use |
+|---|---|---|
+| `--r-mark` | 1.5px | State marks, color swatches |
+| `--r-tag` | 2px | Inline code, tags, small labels, `e#` sources |
+| `--r-seg` | 2px | Parts of a segmented control |
+| `--r-row` | 2px | List, tool, ledger and diff rows |
+| `--r-control` | 3px | Buttons, fields, chips that you press |
+| `--r-card` | 4px | Cards, messages, code blocks, message boxes |
+| `--r-window` | 5px | App windows, large panels |
+| `--r-sheet`, `--r-float` | 6px | Sheets, floating panels, launcher, menus |
+| `--r-pill` | 999px | Only the real pills of the product |
+
+Inside `.dev` the same names have the scale of the device (`--u`), so write only `var(--r-card)` there too. `50%` is for
+real circles: avatars, dots, spinners, drawings.
+
 ## Visual rules
 
 - One idea and one large thing in each scene. The visitor does something, and the line answers.
