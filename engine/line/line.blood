@@ -16,6 +16,7 @@ priv const REQ_FONTS: u32 = 6
 priv const REQ_WIPE: u32 = 7
 priv const REQ_WIPE_END: u32 = 8
 priv const REQ_SETTLE: u32 = 9
+priv const REQ_FIELD: u32 = 11
 
 priv const PROG: u32 = 1
 priv const VBO: u32 = 1
@@ -23,12 +24,17 @@ priv const VBO: u32 = 1
 priv const MARGIN: f32 = 0.3
 /// Samples that the vertex buffer holds.
 priv const MAX_SAMPLES: u64 = 1400
+priv const FIELD: str = "input:focus, textarea:focus"
+/// How often the engine looks where the focused text field is, in milliseconds.
+priv const LOOK_MS: f32 = 400.0
 
 pub struct State {
     pub w: f32
     pub h: f32
     pub dpr: f32
     pub scroll: f32
+    /// Height of the window now. `h` ignores small changes: they come from the address bar.
+    pub view_h: f32
     /// Top of the canvas in page pixels.
     pub top: f32
     pub time: f32
@@ -58,17 +64,21 @@ pub struct State {
     /// Something changed since the last drawing. Only reduced motion waits for it.
     pub dirty: bool
     pub seed: u32
+    pub keep: Keep
+    /// Time to the next look at the focused text field.
+    pub look: f32
 }
 
 pub fn new(_init: str) -> State {
     let fx: Vec<SceneFx> = []
     for _ in 0..kit.SCENE_COUNT { fx.push(SceneFx.new()) }
     State {
-        w: 0.0, h: 0.0, dpr: 1.0, scroll: 0.0, top: 0.0, time: 0.0, rush: 0.0,
+        w: 0.0, h: 0.0, dpr: 1.0, scroll: 0.0, view_h: 0.0, top: 0.0, time: 0.0, rush: 0.0,
         anchors: [], path: [], fx: move fx, packets: [], front: Front.new(),
         ptr_x: 0.0, ptr_y: 0.0, ptr: 0.0, ptr_to: 0.0, pluck_x: 0.0, pluck_y: 0.0, pluck_t: 9.0, pluck: 0.0,
         theme: .Pocket, from: .Pocket, blend: 1.0,
         reduced: false, hidden: false, ready: false, asked: false, measuring: false, dirty: true, seed: 7,
+        keep: Keep.new(), look: 0.0,
     }
 }
 
@@ -96,7 +106,7 @@ priv fn ask(mut s: State, mut cmds: web.Cmds<Msg>) {
 priv fn measure(mut s: State, mut cmds: web.Cmds<Msg>) {
     if !s.measuring {
         s.measuring = true
-        cmds.measure_all(REQ_MEASURE, "doc:#page, .ln")
+        cmds.measure_all(REQ_MEASURE, "doc:#page, .scene, .ln, $FIELD")
     }
 }
 
@@ -118,6 +128,17 @@ pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
             s.anchors = anchors_parse(raw)
             s.path = path_build(s.anchors)
             s.dirty = true
+            // The reply comes before the browser paints, so nobody sees the page at the wrong place.
+            if s.keep.measured(plan_parse(raw), s.scroll, s.view_h) is .Some(y) {
+                cmds.scroll_to_y(y.to_i32())
+                s.scroll = y
+                place_canvas(mut s, mut cmds)
+                paint(mut s, false, mut cmds)
+            }
+        }
+        .Measure(REQ_FIELD, m) => {
+            let mid: Option<f32> = if m.height > 0.0 { .Some((m.top + m.height / 2.0).to_f32()) } else { .None }
+            s.keep.look(mid, s.view_h)
         }
         .Resize(_, _) => measure(mut s, mut cmds),
         .FontsReady(_) => measure(mut s, mut cmds),
@@ -263,6 +284,14 @@ priv fn frame(mut s: State, fe: web.FrameEvent, mut cmds: web.Cmds<Msg>) {
     let w = fe.vw.to_f32()
     let h = fe.vh.to_f32()
     let y = fe.scroll_y.to_f32()
+    let wide = w != s.w && s.w > 0.0
+    s.view_h = h
+    s.keep.frame(y, h, dt, wide)
+    s.look -= dt
+    if s.look <= 0.0 && !wide {
+        s.look = LOOK_MS
+        cmds.measure(REQ_FIELD, FIELD)
+    }
     let sized = w != s.w || std.f32.abs(h - s.h) > 120.0 || s.h == 0.0
     let moved = y - s.scroll
     s.scroll = y
@@ -295,16 +324,19 @@ priv fn frame(mut s: State, fe: web.FrameEvent, mut cmds: web.Cmds<Msg>) {
 
     // Keep the canvas around the window. It is part of the page, so scrolling never shakes the line.
     let pad = h * MARGIN
-    let away = y - pad - s.top
-    if sized || std.f32.abs(away) > pad * 0.5 {
-        s.top = std.f32.floor(y - pad)
-        let t = s.top.to_i32()
-        cmds.set_style_sel(CANVAS, "transform", "translate3d(0,${t}px,0)")
+    if sized || std.f32.abs(y - pad - s.top) > pad * 0.5 {
+        place_canvas(mut s, mut cmds)
         s.dirty = true
     }
     if s.reduced && !s.dirty && !easing && !sized { return }
     s.dirty = false
     paint(mut s, sized, mut cmds)
+}
+
+priv fn place_canvas(mut s: State, mut cmds: web.Cmds<Msg>) {
+    s.top = std.f32.floor(s.scroll - s.view_h * MARGIN)
+    let t = s.top.to_i32()
+    cmds.set_style_sel(CANVAS, "transform", "translate3d(0,${t}px,0)")
 }
 
 priv fn packets_step(mut s: State, dt: f32) {

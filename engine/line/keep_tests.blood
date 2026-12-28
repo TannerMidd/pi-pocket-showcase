@@ -1,0 +1,92 @@
+namespace line
+
+priv fn folded() -> Plan {
+    plan_parse("0,-500,344,9000,page\n0,-500,344,2000,hero\n0,1500,344,3000,kill\n9,9,9,9,ln-kill-0\n0,4500,344,4000,finale")
+}
+
+priv fn open_plan() -> Plan { plan_parse("0,-700,750,6000,page\n0,-700,750,1500,hero\n0,800,750,1500,kill\n0,2300,750,3000,finale") }
+
+/// A visitor at `y` on the folded phone.
+priv fn at(y: f32) -> Keep {
+    let k = Keep.new()
+    let _ = k.measured(folded(), y, 880.0)
+    k.frame(y, 880.0, 16.0, false)
+    k
+}
+
+test "a plan has the scenes in page pixels" {
+    let p = folded()
+    assert p.w == 344.0
+    assert p.h == 9000.0
+    assert p.rooms.len() == 3
+    assert p.rooms[1] == Room { scene: 1, top: 2000.0, height: 3000.0 }
+    assert p.field is .None
+}
+
+test "the same part of the same scene comes back, without drift" {
+    for i in 0u32..53u32 {
+        let y = i.to_f32() * 153.0
+        let k = at(y)
+        let first = k.place
+        let now = y
+        for _ in 0..5 {
+            k.frame(now, 830.0, 16.0, true)
+            if k.measured(open_plan(), now, 830.0) is .Some(to) { now = to }
+            k.frame(now, 830.0, 16.0, false)
+            k.frame(now, 880.0, 16.0, true)
+            if k.measured(folded(), now, 880.0) is .Some(to) { now = to }
+            for _ in 0..90 { k.frame(now, 880.0, 16.0, false) }
+            assert std.f32.abs(now - y) <= 1.0
+            assert k.place == first
+        }
+    }
+}
+
+test "the start stays the start and the end stays the end" {
+    let k = at(0.0)
+    k.frame(0.0, 830.0, 16.0, true)
+    assert k.measured(open_plan(), 0.0, 830.0) is .None
+    let e = at(9000.0 - 880.0)
+    e.frame(9000.0 - 880.0, 830.0, 16.0, true)
+    assert e.measured(open_plan(), 5170.0, 830.0) is .None
+    assert e.y == 6000.0 - 830.0
+}
+
+test "a change of only the height never moves the page" {
+    let k = at(3000.0)
+    k.frame(3000.0, 500.0, 16.0, false)
+    assert k.measured(folded(), 3000.0, 500.0) is .None
+}
+
+test "a visitor who scrolls right after the change keeps control" {
+    let k = at(3000.0)
+    k.frame(3000.0, 830.0, 16.0, true)
+    let to = k.measured(open_plan(), 3000.0, 830.0) ?? 0.0
+    k.frame(to, 830.0, 16.0, false)
+    k.frame(to + 40.0, 830.0, 16.0, false)
+    // The page settles late, but the visitor has moved.
+    assert k.measured(open_plan(), to + 40.0, 830.0) is .None
+    assert k.y == to + 40.0
+}
+
+test "a late change of height is corrected while nobody scrolls" {
+    let k = at(3000.0)
+    k.frame(3000.0, 830.0, 16.0, true)
+    let to = k.measured(open_plan(), 3000.0, 830.0) ?? 0.0
+    k.frame(to, 830.0, 16.0, false)
+    let late = plan_parse("0,0,750,6400,page\n0,0,750,1900,hero\n0,1900,750,1500,kill\n0,3400,750,3000,finale")
+    assert k.measured(late, to, 830.0) == .Some(to + 400.0)
+}
+
+test "a text field with the focus keeps its place in the window" {
+    let k = at(3000.0)
+    k.look(.Some(220.0), 880.0)
+    k.frame(3000.0, 800.0, 16.0, true)
+    let p = open_plan()
+    p.field = .Some(2100.0)
+    assert k.measured(move p, 3000.0, 800.0) == .Some(1900.0)
+    // Out of view it does not count.
+    let away = at(3000.0)
+    away.look(.Some(-90.0), 880.0)
+    assert away.field is .None
+}

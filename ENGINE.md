@@ -192,6 +192,16 @@ last theme, server state and line states also reach a scene that loads later.
 `kit.RUN_KEY` and `kit.SavedRun` are the only definition of the run that `kill` saves in the browser. `finale` reads the
 same one.
 
+### The visitor's place
+
+When the width of the window changes (a folding phone, a rotation, a dragged edge), every scene gets a new height. The
+line island then keeps the same part of the same scene in view: `engine/line/keep.blood`. Your scene does nothing for it.
+
+- The page moves in the frame of the change, before the browser paints. A change of only the height never moves it.
+- For 0.9 seconds after the change, a scene can still settle to its new height. When the visitor scrolls, the
+  engine stops.
+- A text field with the focus keeps its place in the window.
+
 ### The page list
 
 `finished()` in `site/main.blood` lists the scenes on the page. A scene that is not in the list has no section and no
@@ -212,8 +222,8 @@ one style sheet.
 - No card grids, gradient text, invented numbers, testimonials or emoji.
 - Short, plain sentences. Each claim must agree with `pi-pocket/docs/features.md`. Say quietly that it is a demo, and say
   that new installs start with extensions off when the feature is one.
-- Works at 340, 390, 820 and 1440 px, with touch, mouse and keyboard. Touch targets are at least 44 px high (36 px inside
-  a device). No scrolling to the side.
+- Works at 340, 344, 390, 750, 820 and 1440 px, with touch, mouse and keyboard. Touch targets are at least 44 px
+  high (36 px inside a device). No scrolling to the side.
 - Check Pocket and Catppuccin Latte: Latte is the light one.
 - With reduced motion, the engine stops the line and CSS animation. Your simulation can still run; stop your own motion
   with `tick.calm()`.
@@ -252,6 +262,9 @@ Measured on an M1 with 8 GB and Blood 0.0.23:
 | All 10 islands after an engine change | 20 s | 0.45 GB |
 | Tests | 1 to 8 s | not measured |
 
+Do not keep the project or its Git folder in a place that iCloud Drive can empty, such as `Documents` with "Optimize Mac
+Storage" on. When the disk is almost full, macOS moves small files out, and Git stops with "Resource deadlock avoided".
+
 Each agent works in its own git worktree or clone; they share the compiler cache. In one folder `./dev` runs one build at
 a time. 3 builds in 3 clones at the same time worked, with about 0.45 GB each; swap use was the same before and after. A browser for each agent
 needs more memory than the compiler, so do not run more than 3 scene agents on this machine.
@@ -261,6 +274,7 @@ Use your own preview port: `./dev serve 4174`. Stop the server when you finish.
 ## Before you say it is done
 
 1. `./dev check` and `./dev test` pass.
-2. Look at your scene in a real browser at 390 and 1440 px, and read the console.
+2. Look at your scene in a real browser at 344, 390, 750 and 1440 px, and read the console. Change between
+   344 and 750 px in the middle of your scene: that is a folding phone.
 3. Press everything, also at the wrong moment. Kill the server in scene 2 and come back to your scene.
 4. Look at your screenshots as a critic, and improve the design at least 2 times.

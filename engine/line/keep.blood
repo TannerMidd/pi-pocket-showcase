@@ -1,0 +1,147 @@
+/// Keeps the visitor's place when the width of the window changes: a folding phone, a rotation, a dragged window edge.
+/// The new width gives every scene a new height, so the same scroll distance shows another scene.
+namespace line
+
+/// A scene section in page pixels.
+@derive(Copy, Eq, Show)
+pub struct Room {
+    pub scene: u32
+    pub top: f32
+    pub height: f32
+}
+
+/// What one measurement of the page says about its scenes.
+pub struct Plan {
+    /// Width and height of the page.
+    pub w: f32
+    pub h: f32
+    pub rooms: Vec<Room>
+    /// The middle of the text field that has the focus.
+    pub field: Option<f32>
+}
+
+/// A place on the page that does not depend on the width.
+@derive(Copy, Eq, Show)
+pub struct Place {
+    pub scene: u32
+    /// 0 at the top of the scene, 1 at its end.
+    pub u: f32
+}
+
+/// How long the page can still change its height after a change of width, in milliseconds.
+priv const SETTLE_MS: f32 = 900.0
+
+pub struct Keep {
+    pub plan: Plan
+    pub place: Option<Place>
+    /// Where the focused text field is in the window: 0 at its top, 1 at its bottom. `.None` when it is out of view.
+    pub field: Option<f32>
+    /// The scroll distance that belongs to `place`. Another one means that the visitor scrolled.
+    pub y: f32
+    /// Time left in which the engine corrects the place again.
+    pub settle: f32
+}
+
+pub fn Keep.new() -> Keep {
+    Keep { plan: Plan { w: 0.0, h: 0.0, rooms: [], field: .None }, place: .None, field: .None, y: 0.0, settle: 0.0 }
+}
+
+/// Reads `left,top,width,height,id` lines: the page, its sections, and the text field with the focus, if there is one.
+pub fn plan_parse(raw: str) -> Plan {
+    let plan = Plan { w: 0.0, h: 0.0, rooms: [], field: .None }
+    let top: f32 = 0.0
+    let lines = raw.split("\n")
+    for l in lines {
+        let p = l.split(",")
+        if p.len() == 5 && p[4] == "page" {
+            top = num(p[1])
+            plan.w = num(p[2])
+            plan.h = num(p[3])
+        }
+    }
+    for l in lines {
+        let p = l.split(",")
+        if p.len() != 5 || p[4] == "page" || p[4].starts_with("ln-") || num(p[3]) <= 0.0 { continue }
+        let y = num(p[1]) - top
+        let height = num(p[3])
+        match kit.Scene.from_id(p[4]) {
+            .Some(s) => plan.rooms.push(Room { scene: s.index().to_u32(), top: y, height }),
+            .None => plan.field = .Some(y + height / 2.0),
+        }
+    }
+    plan
+}
+
+/// The point of the page that stands for a scroll distance. It is the middle of the window, but at the start of the page
+/// it moves up to the top edge, and at the end down to the bottom edge. So the start stays the start, and the end the end.
+priv fn point_of(y: f32, page: f32, h: f32) -> f32 {
+    let half = h / 2.0
+    let left = std.f32.max(page - h - y, 0.0)
+    if y < half && y <= left { return y * 2.0 }
+    if left < half { return page - left * 2.0 }
+    y + half
+}
+
+/// The scroll distance for such a point: the inverse of `point_of`.
+priv fn scroll_of(point: f32, page: f32, h: f32) -> f32 {
+    let max = std.f32.max(page - h, 0.0)
+    let y = if point < h && point <= page / 2.0 { point / 2.0 } else if page - point < h { max - (page - point) / 2.0 } else { point - h / 2.0 }
+    std.f32.clamp(y, 0.0, max)
+}
+
+pub fn Plan.place_at(p: Plan, y: f32, h: f32) -> Option<Place> {
+    let point = point_of(y, p.h, h)
+    let best: Option<Place> = .None
+    for r in p.rooms {
+        if best is .None || point >= r.top {
+            best = .Some(Place { scene: r.scene, u: std.f32.clamp((point - r.top) / r.height, 0.0, 1.0) })
+        }
+    }
+    best
+}
+
+pub fn Plan.scroll_to(p: Plan, at: Place, h: f32) -> Option<f32> {
+    for r in p.rooms { if r.scene == at.scene { return .Some(scroll_of(r.top + at.u * r.height, p.h, h)) } }
+    .None
+}
+
+/// The visitor moved, or nothing is known yet: this is the place now.
+priv fn Keep.take(mut k: Keep, y: f32, h: f32) {
+    k.y = y
+    k.settle = 0.0
+    k.place = k.plan.place_at(y, h)
+}
+
+/// Each frame. `wide` says that the window has another width than in the last frame: then the old place counts.
+pub fn Keep.frame(mut k: Keep, y: f32, h: f32, dt: f32, wide: bool) {
+    if wide {
+        k.settle = SETTLE_MS
+        return
+    }
+    k.settle = std.f32.max(k.settle - dt, 0.0)
+    if k.place is .None || std.f32.abs(y - k.y) > 1.5 { k.take(y, h) }
+}
+
+/// Where the text field with the focus is now, in window pixels. `.None` without one.
+pub fn Keep.look(mut k: Keep, mid: Option<f32>, h: f32) {
+    if k.settle > 0.0 { return }
+    k.field = match mid {
+        .Some(m) => if m > 0.0 && m < h { .Some(m / h) } else { .None },
+        .None => .None,
+    }
+}
+
+/// A new measurement of the page. Gives the scroll distance that brings the place back, if the page must move.
+pub fn Keep.measured(mut k: Keep, move plan: Plan, y: f32, h: f32) -> Option<f32> {
+    k.plan = move plan
+    if k.settle <= 0.0 { return .None }
+    let .Some(place) = k.place else { return .None }
+    let to = k.plan.scroll_to(place, h) ?? return .None
+    // A text field with the focus stays where it was in the window, so that the visitor can go on typing.
+    if k.field is .Some(f) && k.plan.field is .Some(mid) {
+        to = std.f32.clamp(mid - f * h, 0.0, std.f32.max(k.plan.h - h, 0.0))
+    }
+    to = std.f32.floor(to + 0.5)
+    k.y = to
+    if std.f32.abs(to - y) < 1.0 { .None } else { .Some(to) }
+}

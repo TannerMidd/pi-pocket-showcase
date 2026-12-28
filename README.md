@@ -3,6 +3,9 @@
 An interactive page that shows what Pi Pocket does. The whole page is one agent run, drawn as one glowing line. You can
 kill the server, and the run continues.
 
+It has 9 scenes: `hero`, `kill`, `gate`, `swarm`, `crew`, `recall`, `themes`, `more` and `finale`. They are demos in your
+browser: no agent runs, and the page asks no other host for anything.
+
 The page is written in [Blood](https://blood-lang.org) with [blood-web](https://github.com/anomalyco/blood-web): markup,
 state, simulations, drawing, styles, tests and the site generator.
 
@@ -26,6 +29,8 @@ You do not need to change your shell profile: `./dev` sets its own `PATH`.
 ./dev sizes           # size of each asset, plain and compressed
 ```
 
+Keep the project outside iCloud Drive (see "Build time and memory" in [ENGINE.md](ENGINE.md)).
+
 The first build takes about 40 seconds and 1.2 GB of memory. After that, one changed scene takes about 4 seconds.
 
 ## Where things are
@@ -33,13 +38,13 @@ The first build takes about 40 seconds and 1.2 GB of memory. After that, one cha
 | Folder | What it is |
 |---|---|
 | `engine/kit` | Tokens and themes, CSS output, page bus, clock, icons, buttons, device mock-ups |
-| `engine/line` | The line (WebGL2) and the circle that changes the theme |
+| `engine/line` | The line (WebGL2), the circle that changes the theme, and the visitor's place when a phone folds |
 | `scenes/<id>` | One scene: state, view, styles, tests |
 | `islands/<id>` | Generated entry points that turn a scene into WebAssembly |
 | `site` | The generator: HTML, styles and hashed assets |
 | `vendor/blood-web` | The unchanged JavaScript runtime of blood-web, with its license |
 | `fonts` | Geist and JetBrains Mono, with their licenses |
-| `shots` | Screenshots of the finished scenes |
+| `shots` | Screenshots of the finished scenes; the number at the end is the width of the window |
 
 To add or change a scene, read [ENGINE.md](ENGINE.md).
 
