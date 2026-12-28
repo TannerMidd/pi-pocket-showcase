@@ -72,7 +72,7 @@ pub fn css() -> str {
 .gate-small { margin-top: 12px; max-width: 30em; font-size: 1.06rem; text-wrap: pretty; }
 .gate-small code { font-size: 1em; font-weight: 600; color: var(--warn); }
 .gate-tally { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 31em; }
-.gate-tally li { display: grid; gap: 1px; padding-top: 11px; border-top: 3px solid var(--raised); transition: border-color .4s; }
+.gate-tally li { display: grid; gap: 1px; padding-top: 11px; border-top: 3px solid var(--edge); transition: border-color .4s; }
 .gate-tally strong { font-weight: 600; font-size: .95rem; color: var(--bright); }
 .gate-tally span { font-family: var(--mono); font-size: .84rem; color: var(--muted); }
 .gate-tally .is-now { border-color: var(--warn); }

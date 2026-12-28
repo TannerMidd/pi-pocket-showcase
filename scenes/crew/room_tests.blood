@@ -1,0 +1,171 @@
+namespace crew
+
+/// Lets time pass until `text` is in the transcript.
+priv fn until_landed(mut r: Room, text: str) -> bool {
+    for _ in 0..3000 {
+        if place(r, text) is .Some(_) { return true }
+        let _ = r.step(50.0)
+    }
+    false
+}
+
+priv fn place(r: Room, text: str) -> Option<u32> {
+    for t in r.turns { if t.part is .Message(_, _) && t.act.text == text { return .Some(t.id) } }
+    .None
+}
+
+priv fn wait(mut r: Room, ms: u32) {
+    for _ in 0u32..ms / 50 { let _ = r.step(50.0) }
+}
+
+test "a steer joins after the open step, before a message that was queued earlier" {
+    let r = Room.new()
+    assert r.send(.You, .Queue, "queued first") == .Changed
+    assert r.send(.Mia, .Steer, "steer second") == .Changed
+    assert r.turns[r.turns.len() - 1].mark == .Live
+    assert until_landed(mut r, "steer second")
+    // The step that ran was not cut, and the queued one still waits.
+    for t in r.turns { assert t.mark != .Stopped }
+    assert place(r, "queued first") is .None
+    assert until_landed(mut r, "queued first")
+    let steer: u32 = place(r, "steer second") ?? 999
+    let queued: u32 = place(r, "queued first") ?? 0
+    assert steer < queued
+}
+
+test "a queued message lands only when the run is over" {
+    let r = Room.new()
+    let _ = r.send(.You, .Queue, DRAFTS[1])
+    let left = r.plan.len()
+    assert left == 5
+    for _ in 0..4000 {
+        if place(r, DRAFTS[1]) is .Some(_) { break }
+        assert r.inbox.len() > 0
+        let _ = r.step(50.0)
+    }
+    let last = false
+    for t in r.turns { if t.act.text == "The checkout takes discount codes now." { last = t.mark == .Done } }
+    assert last
+}
+
+test "an interrupt stops the step now and goes first, and the queue stays" {
+    let r = Room.new()
+    let _ = r.send(.Mia, .Queue, "still waits")
+    assert r.send(.You, .Interrupt, DRAFTS[0]) == .Broke
+    let n = r.turns.len()
+    assert r.turns[n - 3].mark == .Stopped
+    assert r.turns[n - 2].part == .Message(.You, .Sent(.Interrupt))
+    assert r.turns[n - 1].mark == .Live
+    assert r.inbox.len() == 1
+    assert until_landed(mut r, "still waits")
+}
+
+test "a message to a free Pi starts at once in every mode" {
+    let modes: Vec<Mode> = [.Steer, .Queue, .Interrupt]
+    for m in modes {
+        let r = Room.new()
+        r.plan.clear()
+        let n = r.turns.len() - 1
+        r.turns[n].mark = .Done
+        assert !r.busy()
+        assert r.send(.You, m, "hello") == .Landed(.You)
+        assert r.busy()
+        assert r.inbox.is_empty()
+    }
+}
+
+test "only the driver sends while people take turns" {
+    let r = Room.new()
+    wait(mut r, 1500)
+    assert r.take(.You)
+    assert !r.take(.Mia)
+    assert r.may_send(.You)
+    assert !r.may_send(.Mia)
+    assert r.send(.Mia, .Interrupt, "me too") == .Nothing
+    assert !r.hand(.Mia, .Jonas)
+    assert r.hand(.You, .Jonas)
+    assert r.send(.You, .Steer, "too late") == .Nothing
+    assert !r.open_up(.You)
+    assert r.may_send(.Jonas)
+}
+
+test "Jonas asks for the wheel, and gives it back when the visitor asks" {
+    let r = Room.new()
+    wait(mut r, 1500)
+    let _ = r.take(.You)
+    wait(mut r, 4500)
+    assert r.asks == [Who.Jonas]
+    assert r.heir() == .Jonas
+    assert r.hand(.You, .Jonas)
+    assert r.asks.is_empty()
+    assert r.ask(.You)
+    assert !r.ask(.You)
+    wait(mut r, 3000)
+    assert r.driver == .Some(.You)
+    assert r.open_up(.You)
+    assert r.may_send(.Mia)
+}
+
+test "a viewer reads and chats, but never sends to Pi, drives or asks" {
+    let r = Room.new()
+    wait(mut r, 3500)
+    assert r.here() == 4
+    assert r.steerers() == 3
+    assert r.send(.Ada, .Steer, "hi Pi") == .Nothing
+    assert !r.take(.Ada)
+    assert r.say(.Ada, "hi people")
+    let _ = r.send(.You, .Queue, "forget me")
+    assert r.set_steers(.You, false)
+    for m in r.inbox { assert m.who != .You }
+    assert r.steerers() == 2
+    assert r.send(.You, .Steer, "hi Pi") == .Nothing
+    assert r.say(.You, "still here")
+    assert r.set_steers(.You, true)
+    assert r.may_send(.You)
+}
+
+test "Pi never sees the side chat" {
+    let r = Room.new()
+    assert r.say(.You, "only for people")
+    for _ in 0..3000 {
+        for t in r.turns { assert t.act.text != "only for people" }
+        for m in r.inbox { assert m.text != "only for people" }
+        let _ = r.step(50.0)
+    }
+}
+
+test "a restart keeps the queue and starts no call twice without a word" {
+    let r = Room.new()
+    let _ = r.send(.You, .Queue, "saved")
+    r.server(false)
+    assert r.step(5000.0) == .Nothing
+    assert r.send(.You, .Interrupt, "down") == .Nothing
+    r.server(true)
+    let n = r.turns.len()
+    assert r.turns[n - 2].mark == .Cut
+    assert r.turns[n - 1].act.tool.is_empty()
+    assert until_landed(mut r, "saved")
+}
+
+test "10 minutes alone: Pi always gets new work, and nothing piles up" {
+    let r = Room.new()
+    let landed: u32 = 0
+    for _ in 0..12000 {
+        if r.step(50.0) is .Landed(_) { landed += 1 }
+        assert r.inbox.len() <= 3
+        assert r.turns.len() <= KEEP
+        assert r.chat.len() <= KEEP
+    }
+    assert landed > 15
+}
+
+test "10 minutes with another driver end no worse" {
+    let r = Room.new()
+    wait(mut r, 2000)
+    let _ = r.take(.You)
+    let _ = r.hand(.You, .Jonas)
+    let landed: u32 = 0
+    for _ in 0..12000 { if r.step(50.0) is .Landed(w) { assert w == .Jonas; landed += 1 } }
+    assert landed > 15
+    assert r.driver == .Some(.Jonas)
+}
