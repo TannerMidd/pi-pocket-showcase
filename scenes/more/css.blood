@@ -1,0 +1,9 @@
+namespace more
+
+pub fn css() -> str {
+    r#"
+.ln-more-0 { left: 50%; top: 0; width: 26px; height: 8px; }
+.ln-more-1 { left: 26%; top: 55%; width: 120px; height: 30px; }
+.ln-more-2 { left: 50%; top: 100%; width: 26px; height: 8px; }
+"#
+}

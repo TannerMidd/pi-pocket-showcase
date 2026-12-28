@@ -1,0 +1,75 @@
+namespace line
+
+priv const RAW: str = "0,-100,1000,4000,page\n10,0,40,8,ln-hero-0\n400,200,80,20,ln-hero-1\n400,700,20,4,ln-kill-0\n100,900,20,4,ln-kill-1\n9,9,9,9,other"
+
+test "anchors come back in page pixels" {
+    let a = anchors_parse(RAW)
+    assert a.len() == 4
+    assert a[0] == Anchor { scene: 0, n: 0, x: 10.0, y: 100.0, spread: 40.0, amp: 8.0 }
+    assert a[3].scene == 1
+    assert a[3].y == 1000.0
+}
+
+test "two scenes that meet share one point" {
+    let a = anchors_parse("0,0,1000,4000,page\n0,0,1,1,ln-hero-0\n500,900,1,1,ln-hero-1\n520,900,1,1,ln-kill-0\n0,1500,1,1,ln-kill-1")
+    assert a.len() == 3
+    assert a[1].scene == 1
+}
+
+test "the path is dense, ordered, and knows its scenes" {
+    let p = path_build(anchors_parse(RAW))
+    assert p.len() > 100
+    for i in 1..p.len() {
+        let d = p[i].s - p[i - 1].s
+        assert d >= 0.0
+        assert d < 14.0
+        assert std.f32.abs(p[i].nx * p[i].nx + p[i].ny * p[i].ny - 1.0) < 0.01
+    }
+    assert p[0].u == 0.0
+    assert p[0].scene == 0
+    assert p[p.len() - 1].scene == 1
+    assert p[p.len() - 1].u > 0.45
+    // `u` never jumps inside a scene.
+    for i in 1..p.len() { if p[i].scene == p[i - 1].scene { assert p[i].u - p[i - 1].u < 0.08 } }
+    assert path_build([]).is_empty()
+}
+
+test "a dead server spreads from where it was hit, and comes back the same way" {
+    let f = Front { up: false, from: 1000.0, r: 0.0 }
+    let (a0, _) = f.at(3000.0)
+    assert a0 == 1.0
+    f.step(400.0)
+    let (near, _) = f.at(1000.0)
+    let (far, _) = f.at(9000.0)
+    assert near == 0.0
+    assert far == 1.0
+    for _ in 0..60 { f.step(50.0) }
+    let (gone, flash) = f.at(9000.0)
+    assert gone == 0.0
+    assert flash < 0.001
+}
+
+test "a wait stops the line at its cut" {
+    let f = SceneFx.new()
+    f.target = .Waiting(0.5)
+    for _ in 0..200 { f.step(16.0) }
+    assert f.wait > 0.99
+    assert f.alive_at(0.3) > 0.99
+    assert f.alive_at(0.7) < 0.01
+    f.target = .Working
+    for _ in 0..200 { f.step(16.0) }
+    assert f.alive_at(0.7) > 0.99
+}
+
+test "the island draws only while the tab is visible" {
+    let s = new("")
+    let cmds = web.Cmds.new<Msg>()
+    init(mut s, mut cmds)
+    assert s.asked
+    cmds.clear()
+    let _ = host(mut s, web.HostEvent.decode(8, 5, "0"), mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(1, 1, "16,16,2,1440,900,0"), mut cmds)
+    assert !s.asked
+    let _ = host(mut s, web.HostEvent.decode(8, 5, "1"), mut cmds)
+    assert s.asked
+}

@@ -1,0 +1,200 @@
+namespace hero
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    kit.scene(mut v, .Hero, .Move, .Down) { v =>
+        kit.anchor(mut v, .Hero, 0)
+        v.div { v =>
+            v.class("wrap")
+            v.p { v =>
+                v.class("brand")
+                v.img("/icon.svg", "") { v =>
+                    v.width_attr("36")
+                    v.height_attr("36")
+                }
+                v.strong { v => v.text("Pi Pocket") }
+            }
+            v.h1 { v =>
+                v.id("hero-title")
+                v.class("hero-title")
+                v.span { v => v.text("Kill the server. ") }
+                v.span { v => v.text("Keep the run.") }
+            }
+            v.div { v =>
+                v.class("hero-intro")
+                kit.anchor(mut v, .Hero, 1)
+                v.p { v =>
+                    v.class("lead")
+                    v.text("Pi Pocket runs the Pi coding agent on your own computer and saves every step. Work with it from your phone, your desk, or both at once.")
+                }
+                v.div { v =>
+                    v.class("hero-actions")
+                    kit.link_button(mut v, .Primary, "#kill") { v =>
+                        kit.icon(mut v, .Power)
+                        v.text("Kill the server")
+                    }
+                    kit.command(mut v, "npx pi-pocket")
+                }
+            }
+            v.div { v =>
+                v.class("stage")
+                kit.anchor(mut v, .Hero, 2)
+                kit.anchor(mut v, .Hero, 3)
+                desk(s, mut v)
+                pocket(s, mut v)
+            }
+            v.p { v =>
+                v.class("demo-note hero-note")
+                v.text("A demo of one session on two devices. Send a message on one, and watch the other.")
+            }
+        }
+        kit.anchor(mut v, .Hero, 4)
+    }
+}
+
+priv fn bar(s: State, mut v: web.View<Msg>) {
+    kit.chat_bar(mut v, kit.ChatHead {
+        name: "Free shipping", folder: "shop", branch: "main", here: if s.session.up { "2 here" } else { "offline" },
+    })
+}
+
+priv fn desk(s: State, mut v: web.View<Msg>) {
+    kit.desktop(mut v, "The session on a desktop", "hero-desktop") { v =>
+        v.div { v =>
+            v.class("win")
+            v.div { v =>
+                v.class("side")
+                v.aria_hidden()
+                v.p { v =>
+                    v.class("side-title")
+                    v.text("Sessions")
+                }
+                side_row("Free shipping", s.session.busy(), true, mut v)
+                side_row("Order confirmation email", false, false, mut v)
+                side_row("Optimize product photos", false, false, mut v)
+                side_row("Keyboard checkout", false, false, mut v)
+                side_row("Paginate order history", false, false, mut v)
+                side_row("Retry failed webhooks", false, false, mut v)
+            }
+            v.div { v =>
+                v.class("win-main")
+                bar(s, mut v)
+                turns(s, mut v)
+                foot(s, .Desktop, mut v)
+            }
+        }
+        offline(s, mut v)
+    }
+}
+
+priv fn side_row(name: str, live: bool, here: bool, mut v: web.View<Msg>) {
+    v.p { v =>
+        v.class(if here { "side-row is-here" } else { "side-row" })
+        kit.icon(mut v, .Sessions)
+        v.span { v => v.text(name) }
+        if live { v.span { v => v.class("dot") } }
+    }
+}
+
+priv fn pocket(s: State, mut v: web.View<Msg>) {
+    kit.phone(mut v, "The same session on a phone", "hero-phone") { v =>
+        bar(s, mut v)
+        turns(s, mut v)
+        foot(s, .Phone, mut v)
+        offline(s, mut v)
+    }
+}
+
+priv fn offline(s: State, mut v: web.View<Msg>) {
+    if !s.session.up {
+        v.p { v =>
+            v.key("offline")
+            v.class("offline")
+            v.text("Server down. Reconnecting…")
+        }
+    }
+}
+
+priv fn turns(s: State, mut v: web.View<Msg>) {
+    kit.chat(mut v) { v =>
+        for t in s.session.turns { turn(t, mut v) }
+        let q = s.session.queued()
+        if s.session.busy() {
+            v.div { v =>
+                v.key("work")
+                kit.working(mut v, if q == 0 { "Pi is working" } else if q == 1 { "Pi is working, 1 message waits" } else { "Pi is working, $q messages wait" })
+            }
+        }
+    }
+}
+
+priv fn turn(t: Turn, mut v: web.View<Msg>) {
+    let id = t.id
+    let mark: kit.StepMark = match t.mark { .Live => .Running, .Done => .Done, .Cut => .Interrupted }
+    let done = t.mark == .Done
+    v.div { v =>
+        v.key("t$id")
+        v.class("beat")
+        match t.kind {
+            .You => kit.person(mut v, "You", "Y", true, t.text),
+            .Say => kit.pi_says(mut v, said(t), t.mark == .Live),
+            .Read => kit.step(mut v, mark, "read", t.text, if done { "3 lines" } else { "" }),
+            .Edit => {
+                kit.step(mut v, mark, "edit", t.text, if done { "+1 -1" } else { "" })
+                if t.mark != .Cut && t.progress() > 0.45 {
+                    let lines: Vec<kit.DiffLine> = [
+                        kit.DiffLine { kind: ' ', text: "export function shipsFree(cents) {" },
+                        kit.DiffLine { kind: '-', text: "  return cents > 5000;" },
+                        kit.DiffLine { kind: '+', text: "  return cents >= 5000;" },
+                        kit.DiffLine { kind: ' ', text: "}" },
+                    ]
+                    kit.diff(mut v, lines)
+                }
+            }
+            .Test => {
+                let n = std.f32.floor(t.progress() * 3.4).to_u32()
+                kit.step(mut v, mark, "bash", t.text, if done { "3 passed" } else if t.mark == .Cut { "" } else { "$n of 3" })
+            }
+        }
+    }
+}
+
+/// The words of a turn that have arrived.
+pub fn said(t: Turn) -> str {
+    if t.mark == .Done { return t.text.clone() }
+    let words = t.text.split(" ")
+    let k = std.f32.clamp((t.progress() - 0.12) / 0.85, 0.0, 1.0)
+    let n: u64 = std.f32.floor(words.len().to_f32() * k).to_u64()
+    let out = std.bytes.Bytes.new()
+    for i in 0..n {
+        if i > 0 { out.push_byte(' ') }
+        out.push_str(words[i])
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn foot(s: State, d: Device, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("chips")
+        chip(ASK_TESTS, .AskTests, s.session.up, mut v)
+        chip(ASK_WHY, .AskWhy, s.session.up, mut v)
+    }
+    kit.composer(
+        mut v,
+        kit.ComposerText {
+            label: match d { .Desktop => "Message, on the desktop", .Phone => "Message, on the phone" },
+            draft: match d { .Desktop => s.desktop.clone(), .Phone => s.phone.clone() },
+        },
+        .Typed(d),
+        .Sent(d),
+    )
+}
+
+priv fn chip(text: str, msg: Msg, on: bool, mut v: web.View<Msg>) {
+    v.button { v =>
+        v.type_attr("button")
+        v.class("chip")
+        v.disabled(!on)
+        v.on_click(msg)
+        v.text(text)
+    }
+}

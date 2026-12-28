@@ -1,0 +1,102 @@
+/// What the line knows about each scene, eased over time so that no state change jumps.
+namespace line
+
+@derive(Copy, Eq, Show)
+pub struct SceneFx {
+    pub alive: f32
+    pub work: f32
+    pub wait: f32
+    pub fork: f32
+    pub branches: f32
+    /// Where a wait or a resume stops the line, and how much that matters.
+    pub cut: f32
+    pub cut_on: f32
+    pub target: kit.LineState
+    /// Time until the next packet.
+    pub next: f32
+}
+
+pub fn SceneFx.new() -> SceneFx {
+    SceneFx {
+        alive: 1.0, work: 0.0, wait: 0.0, fork: 0.0, branches: 2.0, cut: 1.0, cut_on: 0.0, target: .Idle, next: 0.0,
+    }
+}
+
+/// Moves `v` to `to`; about 63% of the way in `ms`.
+pub fn ease(v: f32, to: f32, dt: f32, ms: f32) -> f32 {
+    let k = 1.0 - std.f32.exp(0.0 - dt / ms)
+    let r = v + (to - v) * k
+    if std.f32.abs(to - r) < 0.0005 { to } else { r }
+}
+
+pub fn SceneFx.step(mut f: SceneFx, dt: f32) {
+    let alive: f32 = if f.target is .Dead { 0.0 } else { 1.0 }
+    let work: f32 = match f.target {
+        .Working => 1.0,
+        .Fork(_) => 1.0,
+        .Merge => 1.0,
+        .Resume(_) => 1.0,
+        _ => 0.0,
+    }
+    let wait: f32 = if f.target is .Waiting(_) { 1.0 } else { 0.0 }
+    let fork: f32 = if f.target is .Fork(_) { 1.0 } else { 0.0 }
+    match f.target {
+        .Fork(n) => f.branches = n.to_f32(),
+        .Waiting(at) => f.cut = at,
+        .Resume(at) => f.cut = if f.cut_on > 0.5 { ease(f.cut, at, dt, 160.0) } else { at },
+        _ => {}
+    }
+    let cut_on: f32 = if f.target is .Waiting(_) || f.target is .Resume(_) { 1.0 } else { 0.0 }
+    f.alive = ease(f.alive, alive, dt, 120.0)
+    f.work = ease(f.work, work, dt, 420.0)
+    f.wait = ease(f.wait, wait, dt, 260.0)
+    f.fork = ease(f.fork, fork, dt, 480.0)
+    f.cut_on = ease(f.cut_on, cut_on, dt, 220.0)
+}
+
+/// How alive the line is at `u` in this scene, with the cut of a wait or a resume.
+pub fn SceneFx.alive_at(f: SceneFx, u: f32) -> f32 {
+    let past = std.f32.smoothstep(f.cut - 0.012, f.cut + 0.012, u)
+    f.alive * (1.0 - past * f.cut_on)
+}
+
+/// A bright point that runs down the line. `wide` packets light every strand.
+@derive(Copy, Eq, Show)
+pub struct Packet {
+    pub s: f32
+    pub speed: f32
+    pub power: f32
+    pub strand: f32
+    pub wide: f32
+    /// It fades after this distance.
+    pub end: f32
+}
+
+/// The front of a server that goes down or comes back: it runs both ways from `from`.
+@derive(Copy, Eq, Show)
+pub struct Front {
+    pub up: bool
+    pub from: f32
+    pub r: f32
+}
+
+/// Pixels of the line that the front crosses in one second.
+priv const FRONT_SPEED: f32 = 3400.0
+/// After this the whole line has the new state.
+priv const FRONT_END: f32 = 60000.0
+
+pub fn Front.new() -> Front { Front { up: true, from: 0.0, r: FRONT_END } }
+
+pub fn Front.moving(f: Front) -> bool { f.r < FRONT_END }
+
+pub fn Front.step(mut f: Front, dt: f32) {
+    if f.r < FRONT_END { f.r = std.f32.min(f.r + dt * FRONT_SPEED / 1000.0 * (1.0 + f.r / 1600.0), FRONT_END) }
+}
+
+/// How alive the server is at `s`, and how bright the front is there.
+pub fn Front.at(f: Front, s: f32) -> (f32, f32) {
+    let d = std.f32.abs(s - f.from) - f.r
+    let behind = 1.0 - std.f32.smoothstep(-30.0, 30.0, d)
+    let flash = if f.r >= FRONT_END { 0.0 } else { std.f32.exp(0.0 - d * d / 9000.0) }
+    (if f.up { behind } else { 1.0 - behind }, flash)
+}

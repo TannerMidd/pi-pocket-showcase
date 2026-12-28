@@ -1,0 +1,9 @@
+namespace gate
+
+pub fn css() -> str {
+    r#"
+.ln-gate-0 { left: 50%; top: 0; width: 26px; height: 8px; }
+.ln-gate-1 { left: 78%; top: 55%; width: 120px; height: 30px; }
+.ln-gate-2 { left: 50%; top: 100%; width: 26px; height: 8px; }
+"#
+}

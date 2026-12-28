@@ -1,0 +1,229 @@
+/// Device mock-ups and the parts of a Pi Pocket conversation, in the look of the Pocket theme.
+/// They only draw. The scene owns the state and passes messages for what the visitor can press.
+namespace kit
+
+/// How a tool call went, as the product marks it in its timeline.
+@derive(Copy, Eq, Show)
+pub enum StepMark {
+    Running
+    Done
+    Failed
+    Waiting
+    /// Cut off by a restart and not run again.
+    Interrupted
+}
+
+pub fn StepMark.word(m: StepMark) -> str {
+    match m {
+        .Running => "running",
+        .Done => "done",
+        .Failed => "failed",
+        .Waiting => "waiting for you",
+        .Interrupted => "cut off by a restart",
+    }
+}
+
+priv fn StepMark.class_name(m: StepMark) -> str {
+    match m {
+        .Running => "mark mark-run",
+        .Done => "mark mark-ok",
+        .Failed => "mark mark-bad",
+        .Waiting => "mark mark-wait",
+        .Interrupted => "mark mark-cut",
+    }
+}
+
+/// The frame of a phone. `label` names the group for screen readers; `extra` adds classes such as `is-down`.
+pub fn phone<M: std.Storable>(mut v: web.View<M>, label: str, extra: str, body: (mut web.View<M>) -> ()) {
+    frame(mut v, "dev phone $extra", label, body)
+}
+
+/// The frame of a desktop window.
+pub fn desktop<M: std.Storable>(mut v: web.View<M>, label: str, extra: str, body: (mut web.View<M>) -> ()) {
+    frame(mut v, "dev desktop $extra", label, body)
+}
+
+priv fn frame<M: std.Storable>(mut v: web.View<M>, class_name: str, label: str, body: (mut web.View<M>) -> ()) {
+    v.div { v =>
+        v.class(class_name)
+        v.role("group")
+        v.aria_label(label)
+        v.div { v =>
+            v.class("screen")
+            body(mut v)
+        }
+    }
+}
+
+/// What the bar over a conversation says.
+pub struct ChatHead {
+    pub name: str
+    pub folder: str
+    pub branch: str
+    /// How many people are here, such as "2 here". Empty hides it.
+    pub here: str = ""
+}
+
+/// The bar over a conversation: title, folder, branch, and how many people are here.
+pub fn chat_bar<M: std.Storable>(mut v: web.View<M>, h: ChatHead) {
+    v.div { v =>
+        v.class("chat-bar")
+        v.div { v =>
+            v.class("chat-id")
+            v.strong { v => v.text(h.name) }
+            v.span { v =>
+                v.class("chat-where")
+                icon(mut v, .Folder)
+                v.span { v => v.text(h.folder) }
+                v.code { v => v.text(h.branch) }
+            }
+        }
+        if !h.here.is_empty() {
+            v.span { v =>
+                v.class("chat-here")
+                v.text(h.here)
+            }
+        }
+    }
+}
+
+/// The scrolling column of turns. Newest turns stay in view at the bottom.
+pub fn chat<M: std.Storable>(mut v: web.View<M>, body: (mut web.View<M>) -> ()) {
+    v.div { v =>
+        v.class("chat")
+        v.div { v =>
+            v.class("chat-col")
+            body(mut v)
+        }
+    }
+}
+
+/// A person's message. `mine` puts it on the right, on the accent.
+pub fn person<M: std.Storable>(mut v: web.View<M>, who: str, initials: str, mine: bool, text: str) {
+    v.div { v =>
+        v.class(if mine { "turn person mine" } else { "turn person" })
+        v.div { v =>
+            v.class("person-head")
+            v.span { v =>
+                v.class("avatar")
+                v.aria_hidden()
+                v.text(initials)
+            }
+            v.strong { v => v.text(who) }
+        }
+        prose(mut v, text)
+    }
+}
+
+/// Pi's words. `caret` shows that they still stream.
+pub fn pi_says<M: std.Storable>(mut v: web.View<M>, text: str, caret: bool) {
+    v.div { v =>
+        v.class(if caret { "turn pi is-live" } else { "turn pi" })
+        v.span { v =>
+            v.class("pi-mark")
+            v.aria_hidden()
+            v.text("π")
+        }
+        prose(mut v, text)
+    }
+}
+
+/// A paragraph where `code` between backticks becomes code.
+pub fn prose<M: std.Storable>(mut v: web.View<M>, text: str) {
+    let parts = text.split("`")
+    v.p { v =>
+        for i in 0..parts.len() {
+            if parts[i].is_empty() { continue }
+            if i % 2 == 1 {
+                v.code { v => v.text(parts[i]) }
+            } else {
+                v.span { v => v.text(parts[i]) }
+            }
+        }
+    }
+}
+
+/// One line of the tool timeline: a mark, the tool, its argument, and what it came to.
+pub fn step<M: std.Storable>(mut v: web.View<M>, m: StepMark, tool: str, arg: str, result: str) {
+    v.div { v =>
+        v.class("step")
+        v.span { v =>
+            v.class(m.class_name())
+            v.aria_hidden()
+            if m == .Done { icon(mut v, .Check) }
+            if m == .Failed { icon(mut v, .Cross) }
+        }
+        v.strong { v => v.text(tool) }
+        v.code { v => v.text(arg) }
+        v.span { v =>
+            v.class("step-result")
+            v.text(if result.is_empty() { m.word() } else { result.clone() })
+        }
+    }
+}
+
+/// A line of a diff. `kind` is ' ', '+' or '-'.
+pub struct DiffLine {
+    pub kind: u8
+    pub text: str
+}
+
+pub fn diff<M: std.Storable>(mut v: web.View<M>, lines: Vec<DiffLine>) {
+    v.pre { v =>
+        v.class("diff")
+        for l in lines {
+            v.code { v =>
+                v.class(if l.kind == '+' { "add" } else if l.kind == '-' { "del" } else { "same" })
+                v.text(if l.kind == '+' { "+ " } else if l.kind == '-' { "- " } else { "  " })
+                v.text(l.text)
+            }
+        }
+    }
+}
+
+/// The line under the newest turn that says what Pi does now.
+pub fn working<M: std.Storable>(mut v: web.View<M>, text: str) {
+    v.div { v =>
+        v.class("working")
+        v.span { v =>
+            v.class("dot")
+            v.aria_hidden()
+        }
+        v.text(text)
+    }
+}
+
+/// What a message box holds. `label` names it for screen readers, such as "Message, on the phone".
+pub struct ComposerText {
+    pub label: str
+    pub draft: str
+    pub placeholder: str = "Ask Pi anything…"
+}
+
+/// The message box. `typed` gets each change (`ev.value` is the text), `sent` gets Enter and the button.
+pub fn composer<M: std.Storable>(mut v: web.View<M>, t: ComposerText, move typed: M, move sent: M) {
+    let _ = v.open("form")
+    v.class("composer")
+    v.on_submit(move sent)
+    let _ = v.open("div")
+    v.class("composer-row")
+    let _ = v.open("input")
+    v.type_attr("text")
+    v.name_attr("message")
+    v.attr("autocomplete", "off")
+    v.attr("enterkeyhint", "send")
+    v.attr("maxlength", "140")
+    v.aria_label(t.label)
+    v.placeholder(t.placeholder)
+    v.value_prop(t.draft)
+    v.on_input(move typed)
+    v.close()
+    v.button { v =>
+        v.type_attr("submit")
+        v.class(if t.draft.is_empty() { "composer-send" } else { "composer-send is-ready" })
+        v.aria_label("Send")
+        icon(mut v, .ArrowUp)
+    }
+    v.close()
+    v.close()
+}

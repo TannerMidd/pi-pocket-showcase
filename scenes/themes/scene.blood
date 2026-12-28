@@ -1,0 +1,64 @@
+/// Placeholder for scene 7. See `ENGINE.md` for the contract. Its agent replaces this file.
+namespace themes
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Move
+    Down
+    Pick(kit.Theme)
+}
+
+@derive(Copy)
+pub struct State {
+    pub tick: kit.Ticker
+    /// Where the last press was: the new look grows from there.
+    pub x: f32
+    pub y: f32
+    pub theme: kit.Theme
+}
+
+pub fn new(_init: str) -> State { State { tick: kit.Ticker.new(), x: 0.0, y: 0.0, theme: .Pocket } }
+
+pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) { s.tick.start(mut cmds, "#themes") }
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .Move => kit.pointer_send(mut cmds, ev, false),
+        .Down => {
+            let p = web.PointerEvent.parse(ev.value)
+            s.x = p.client_x.to_f32()
+            s.y = p.client_y.to_f32()
+            kit.pointer_send(mut cmds, ev, true)
+        }
+        .Pick(t) => kit.theme_set(mut cmds, t, s.x.to_f64(), s.y.to_f64()),
+    }
+    false
+}
+
+pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    let _ = s.tick.on_host(ev, mut cmds)
+    if kit.Bus.of(ev) is .Some(b) && b is .Theme { theme, .. } {
+        s.theme = theme
+        return true
+    }
+    false
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    kit.scene(mut v, .Themes, .Move, .Down) { v =>
+        kit.anchor(mut v, .Themes, 0)
+        kit.anchor(mut v, .Themes, 1)
+        kit.anchor(mut v, .Themes, 2)
+        v.div { v =>
+            v.class("wrap")
+            kit.title(mut v, .Themes, "Themes")
+            v.p { v =>
+                v.class("themes-row")
+                for i in 0..kit.THEME_COUNT {
+                    let .Some(t) = kit.Theme.at(i) else { continue }
+                    kit.button(mut v, if t == s.theme { .Primary } else { .Quiet }, .Pick(t)) { v => v.text(t.label()) }
+                }
+            }
+        }
+    }
+}

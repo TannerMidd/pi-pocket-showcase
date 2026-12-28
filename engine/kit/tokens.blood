@@ -1,0 +1,218 @@
+/// Design tokens and themes. One `Palette` feeds the CSS variables and the line's shader, so they never drift.
+/// Pocket is the site's own look (`pi-pocket/site/ds/tokens.css`). The others are palettes that ship with Pi Pocket.
+namespace kit
+
+@derive(Copy, Eq, Show)
+pub enum Theme {
+    Pocket
+    Lantern
+    Gruvbox
+    Hackerman
+    Latte
+}
+
+pub const THEME_COUNT: u64 = 5
+
+/// Colors are 0xRRGGBB.
+@derive(Eq, Show)
+pub struct Palette {
+    pub light: bool = false
+    /// The page.
+    pub desk: u32
+    /// A window or a device screen.
+    pub bg: u32
+    /// A card on `bg`.
+    pub card: u32
+    /// A control on `card`.
+    pub raised: u32
+    /// A border.
+    pub edge: u32
+    /// Sunken code and tables.
+    pub well: u32
+    pub text: u32
+    pub bright: u32
+    /// Quiet text: at least 4.5:1 on `desk`, `bg` and `card`.
+    pub muted: u32
+    /// The line, Pi, and the primary action.
+    pub accent: u32
+    /// Text on an `accent` fill.
+    pub ink: u32
+    pub link: u32
+    pub warn: u32
+    pub err: u32
+    pub ok: u32
+    pub plum: u32
+}
+
+/// The value of `data-theme` on `<html>`, and of the saved choice.
+pub fn Theme.id(t: Theme) -> str {
+    match t {
+        .Pocket => "pocket",
+        .Lantern => "lantern",
+        .Gruvbox => "gruvbox",
+        .Hackerman => "hackerman",
+        .Latte => "latte",
+    }
+}
+
+pub fn Theme.label(t: Theme) -> str {
+    match t {
+        .Pocket => "Pocket",
+        .Lantern => "Lantern",
+        .Gruvbox => "Gruvbox",
+        .Hackerman => "Hackerman",
+        .Latte => "Catppuccin Latte",
+    }
+}
+
+pub fn Theme.at(i: u64) -> Option<Theme> {
+    match i {
+        0 => .Some(.Pocket),
+        1 => .Some(.Lantern),
+        2 => .Some(.Gruvbox),
+        3 => .Some(.Hackerman),
+        4 => .Some(.Latte),
+        _ => .None,
+    }
+}
+
+pub fn Theme.from_id(id: str) -> Option<Theme> {
+    for i in 0..THEME_COUNT {
+        if Theme.at(i) is .Some(t) && t.id() == id { return .Some(t) }
+    }
+    .None
+}
+
+pub fn Theme.palette(t: Theme) -> Palette {
+    match t {
+        .Pocket => Palette {
+            desk: 0x0b0b11, bg: 0x13141c, card: 0x1c1d29, raised: 0x2b2d3b, edge: 0x2f3142, well: 0x0e0e14,
+            text: 0xc0caf5, bright: 0xeef1ff, muted: 0x9298b8,
+            accent: 0xeb927b, ink: 0x1a0f0b, link: 0x7aa2f7, warn: 0xe0af68, err: 0xf7768e, ok: 0x9ece6a, plum: 0xad8ee6,
+        },
+        .Lantern => Palette {
+            desk: 0x171412, bg: 0x211e1b, card: 0x2a2622, raised: 0x3a3430, edge: 0x3d3731, well: 0x1b1816,
+            text: 0xddd3c4, bright: 0xf3ebde, muted: 0xa89d8d,
+            accent: 0xd0a463, ink: 0x1c150b, link: 0x8fa8c8, warn: 0xd8b46a, err: 0xd98a7c, ok: 0xa3b58c, plum: 0xc49ab5,
+        },
+        .Gruvbox => Palette {
+            desk: 0x161616, bg: 0x1e1e1e, card: 0x2b2a28, raised: 0x3c3836, edge: 0x45403c, well: 0x1a1a1a,
+            text: 0xd4be98, bright: 0xf2e5bc, muted: 0xa89984,
+            accent: 0xe1875c, ink: 0x1a100a, link: 0x7daea3, warn: 0xd8a657, err: 0xea6962, ok: 0xa9b665, plum: 0xd3869b,
+        },
+        .Hackerman => Palette {
+            desk: 0x06070d, bg: 0x0b0c16, card: 0x12141f, raised: 0x1e2233, edge: 0x232a3d, well: 0x07080f,
+            text: 0xb9dfe0, bright: 0xddf7ff, muted: 0x7f94a8,
+            accent: 0x82fb9c, ink: 0x04120a, link: 0x7cf8f7, warn: 0xe5c76b, err: 0xff7a93, ok: 0x50f7a3, plum: 0x86a7df,
+        },
+        .Latte => Palette {
+            light: true,
+            desk: 0xe6e9ef, bg: 0xeff1f5, card: 0xffffff, raised: 0xdce0e8, edge: 0xc6cbd8, well: 0xf7f8fa,
+            text: 0x4c4f69, bright: 0x26283b, muted: 0x5c5f77,
+            accent: 0xb03a0a, ink: 0xffffff, link: 0x1e52c5, warn: 0x8a5a00, err: 0xc00d33, ok: 0x2b6e1c, plum: 0x7b3fb5,
+        },
+    }
+}
+
+/// Color channels from 0 to 1, for shader uniforms.
+pub fn rgb(c: u32) -> (f32, f32, f32) {
+    let r: f32 = ((c >> 16u32) & 255u32).to_f32()
+    let g: f32 = ((c >> 8u32) & 255u32).to_f32()
+    let b: f32 = (c & 255u32).to_f32()
+    (r / 255.0, g / 255.0, b / 255.0)
+}
+
+pub fn hex(c: u32) -> str {
+    let digits: [u8; 16] = b"0123456789abcdef"
+    let out = std.bytes.Bytes.with_capacity(7)
+    out.push_byte('#')
+    for i in 0u32..6u32 {
+        let shift: u32 = 20u32 - i * 4u32
+        out.push_byte(digits[((c >> shift) & 15u32).to_u64()])
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// Mixes `t` (0 to 1) of `b` into `a`.
+pub fn mix(a: u32, b: u32, t: f32) -> u32 {
+    let k = std.f32.clamp(t, 0.0, 1.0)
+    let out: u32 = 0
+    for i in 0u32..3u32 {
+        let shift: u32 = 16u32 - i * 8u32
+        let ca: f32 = ((a >> shift) & 255u32).to_f32()
+        let cb: f32 = ((b >> shift) & 255u32).to_f32()
+        let m: u32 = std.f32.round(ca + (cb - ca) * k).to_u32()
+        out = out | (m << shift)
+    }
+    out
+}
+
+priv fn channel_linear(c: f32) -> f32 {
+    if c <= 0.04045 { c / 12.92 } else { std.f32.pow((c + 0.055) / 1.055, 2.4) }
+}
+
+priv fn luminance(c: u32) -> f32 {
+    let (r, g, b) = rgb(c)
+    channel_linear(r) * 0.2126 + channel_linear(g) * 0.7152 + channel_linear(b) * 0.0722
+}
+
+/// The WCAG contrast ratio of two colors. The tests hold each palette to it.
+pub fn contrast(a: u32, b: u32) -> f32 {
+    let la = luminance(a)
+    let lb = luminance(b)
+    let hi = std.f32.max(la, lb)
+    let lo = std.f32.min(la, lb)
+    (hi + 0.05) / (lo + 0.05)
+}
+
+priv fn push_var(mut out: std.bytes.Bytes, name: str, c: u32) {
+    out.push_str("--")
+    out.push_str(name)
+    out.push_byte(':')
+    out.push_str(hex(c))
+    out.push_byte(';')
+}
+
+/// The CSS variables of one theme, without a selector.
+pub fn Theme.vars(t: Theme) -> str {
+    let p = t.palette()
+    let out = std.bytes.Bytes.new()
+    out.push_str(if p.light { "color-scheme:light;" } else { "color-scheme:dark;" })
+    push_var(mut out, "desk", p.desk)
+    push_var(mut out, "bg", p.bg)
+    push_var(mut out, "card", p.card)
+    push_var(mut out, "raised", p.raised)
+    push_var(mut out, "edge", p.edge)
+    push_var(mut out, "well", p.well)
+    push_var(mut out, "text", p.text)
+    push_var(mut out, "bright", p.bright)
+    push_var(mut out, "muted", p.muted)
+    push_var(mut out, "accent", p.accent)
+    push_var(mut out, "ink", p.ink)
+    push_var(mut out, "link", p.link)
+    push_var(mut out, "warn", p.warn)
+    push_var(mut out, "err", p.err)
+    push_var(mut out, "ok", p.ok)
+    push_var(mut out, "plum", p.plum)
+    // Tints that a flat hex cannot give on more than one plane.
+    push_var(mut out, "mine", mix(p.card, p.accent, if p.light { 0.16 } else { 0.2 }))
+    push_var(mut out, "add", mix(p.well, p.ok, 0.14))
+    push_var(mut out, "del", mix(p.well, p.err, 0.14))
+    push_var(mut out, "hold", mix(p.card, p.warn, 0.12))
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// Every theme as `[data-theme]` rules, with Pocket as the default.
+pub fn themes_css() -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..THEME_COUNT {
+        let .Some(t) = Theme.at(i) else { continue }
+        if i == 0 { out.push_str(":root,") }
+        out.push_str("[data-theme=\"")
+        out.push_str(t.id())
+        out.push_str("\"]{")
+        out.push_str(t.vars())
+        out.push_str("}\n")
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}

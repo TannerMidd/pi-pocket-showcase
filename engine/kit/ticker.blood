@@ -1,0 +1,87 @@
+/// The simulation clock. It asks for frames only while the scene is on screen, the tab is visible and the scene runs.
+namespace kit
+
+/// Request ids of the clock. Scenes must use ids below 900 for their own effects.
+priv const REQ_VIEW: u32 = 900
+priv const REQ_FRAME: u32 = 901
+
+/// The longest step the clock gives, so a slow frame or a return to the tab cannot jump the simulation.
+priv const MAX_STEP_MS: f32 = 100.0
+
+@derive(Copy, Eq, Show)
+pub struct Ticker {
+    pub view: web.Viewport
+    /// Simulation time in milliseconds. It stands still while the scene is off screen.
+    pub now: f32
+    priv running: bool
+    priv asked: bool
+    /// Time not yet given to `every`.
+    priv held: f32
+}
+
+@derive(Copy, Eq, Show)
+pub enum Tick {
+    /// Not an event of the clock.
+    Other
+    /// The viewport changed: size, on or off screen, or the motion preference.
+    View
+    /// A frame passed, with its length in simulation milliseconds.
+    Frame(f32)
+}
+
+pub fn Ticker.new() -> Ticker {
+    Ticker { view: web.Viewport.new(), now: 0.0, running: true, asked: false, held: 0.0 }
+}
+
+/// Call once from the scene's `init`. `selector` is the part that must be on screen, such as `"#kill"`.
+pub fn Ticker.start<M>(mut t: Ticker, mut cmds: web.Cmds<M>, selector: str) {
+    cmds.observe_viewport(REQ_VIEW, selector, selector)
+    t.ask(mut cmds)
+}
+
+/// True when the visitor asked for less motion. Simulations still run; decoration must stop.
+pub fn Ticker.calm(t: Ticker) -> bool { t.view.reduced }
+
+pub fn Ticker.on_screen(t: Ticker) -> bool { t.view.is_active() }
+
+/// Stops the clock until `play`.
+pub fn Ticker.pause(mut t: Ticker) { t.running = false }
+
+pub fn Ticker.play<M>(mut t: Ticker, mut cmds: web.Cmds<M>) {
+    t.running = true
+    t.ask(mut cmds)
+}
+
+priv fn Ticker.ask<M>(mut t: Ticker, mut cmds: web.Cmds<M>) {
+    if t.running && !t.asked && t.view.is_active() {
+        t.asked = true
+        cmds.raf(REQ_FRAME)
+    }
+}
+
+/// Give every host event to the clock first. It asks for the next frame itself.
+pub fn Ticker.on_host<M>(mut t: Ticker, ev: web.HostEvent, mut cmds: web.Cmds<M>) -> Tick {
+    if ev is .Frame(id, fe) && id == REQ_FRAME {
+        t.asked = false
+        t.ask(mut cmds)
+        if !t.running || !t.view.is_active() { return .View }
+        let dt = std.f32.clamp(fe.dt_ms.to_f32(), 0.0, MAX_STEP_MS)
+        t.now += dt
+        return .Frame(dt)
+    }
+    if t.view.apply(REQ_VIEW, ev) {
+        t.ask(mut cmds)
+        return .View
+    }
+    .Other
+}
+
+/// Groups frames into steps of at least `ms`. Returns the length of the step, or 0 while it is not full.
+/// Use it to change the DOM 20 times a second instead of 60.
+pub fn Ticker.every(mut t: Ticker, dt: f32, ms: f32) -> f32 {
+    t.held += dt
+    if t.held < ms { return 0.0 }
+    let step = t.held
+    t.held = 0.0
+    step
+}

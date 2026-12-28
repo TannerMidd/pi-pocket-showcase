@@ -1,0 +1,111 @@
+namespace kill
+
+pub fn css() -> str {
+    r#"
+.kill-grid { display: grid; gap: clamp(28px, 4vw, 56px); grid-template: "head" "mem" "trigger" "disk" / minmax(0, 1fr); }
+.kill-head { position: relative; grid-area: head; display: grid; gap: 20px; }
+.kill-trigger { grid-area: trigger; display: grid; justify-items: center; gap: 26px; }
+.kill-memory { grid-area: mem; }
+.kill-disk { grid-area: disk; }
+
+/* The line goes into the button and out of it. */
+.ln-kill-0 { left: 92%; top: 0; width: 30px; height: 10px; }
+.ln-kill-1 { left: calc(100% + var(--gutter) + 6px); top: 50%; width: 30px; height: 10px; }
+.ln-kill-2 { left: 50%; top: 50%; width: 34px; height: 12px; }
+.ln-kill-3 { left: calc(50% + 50vw - 6px); top: 55%; width: 30px; height: 10px; }
+.ln-kill-4 { display: none; }
+.ln-kill-5 { left: 50%; top: 100%; width: 26px; height: 8px; }
+
+/* A real button: a dome in a dark well. The ring shows how far the open step is. */
+.kill-ring { --size: clamp(188px, 52vw, 292px); position: relative; width: var(--size); height: var(--size); border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--tone) calc(var(--p) * .1%), var(--raised) 0); transition: background .2s; }
+.kill-ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--desk); }
+.kill-ring::after { content: ""; position: absolute; inset: 14px; border-radius: 50%; background: #050507; box-shadow: inset 0 3px 10px #000, 0 1px 0 color-mix(in srgb, var(--bright) 14%, transparent); }
+.tone-resend { --tone: var(--link); }
+.tone-safe { --tone: var(--ok); }
+.tone-unsafe { --tone: var(--warn); }
+.tone-none { --tone: var(--muted); }
+.kill-button { position: relative; z-index: 1; width: calc(100% - 52px); height: calc(100% - 52px); border-radius: 50%; color: #fff; background: #7c0f1d; -webkit-user-select: none; user-select: none; }
+.kill-button:focus-visible { outline: 3px solid var(--bright); outline-offset: 16px; border-radius: 50%; }
+.kill-cap { position: absolute; inset: 0; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 8px; font-size: 1.2rem; font-weight: 640; letter-spacing: -.01em; transform: translateY(-13px); background: radial-gradient(circle at 50% 24%, #f2555f, #cf1f35 52%, #a81228 100%); box-shadow: inset 0 2px 2px rgb(255 255 255 / .34), inset 0 -10px 22px rgb(60 0 10 / .45), 0 13px 0 #6b0b19, 0 26px 40px rgb(0 0 0 / .55); transition: transform .09s var(--snap), box-shadow .09s var(--snap), filter .25s; }
+.kill-cap .ico { width: 34px; height: 34px; stroke-width: 2; }
+.kill-button:hover .kill-cap { transform: translateY(-15px); box-shadow: inset 0 2px 2px rgb(255 255 255 / .4), inset 0 -10px 22px rgb(60 0 10 / .4), 0 15px 0 #6b0b19, 0 30px 46px rgb(0 0 0 / .55); }
+.kill-button:active .kill-cap, .is-down .kill-cap, .is-boot .kill-cap { transform: translateY(-2px); box-shadow: inset 0 2px 2px rgb(255 255 255 / .14), inset 0 -4px 12px rgb(60 0 10 / .5), 0 2px 0 #6b0b19; }
+.is-down .kill-cap, .is-boot .kill-cap { filter: saturate(.25) brightness(.5); }
+.is-down .kill-button, .is-boot .kill-button { cursor: default; }
+.is-down .kill-ring { background: var(--err); }
+.is-boot .kill-ring { background: conic-gradient(var(--link) 25%, var(--raised) 0); animation: spin 1s linear infinite; }
+.is-boot .kill-button { animation: spin 1s linear infinite reverse; }
+
+.kill-say { position: relative; display: grid; justify-items: center; gap: 10px; min-height: 7.6em; text-align: center; max-width: 25em; align-content: start; }
+.kill-hint { max-width: 16em; font-weight: 560; color: var(--bright); text-wrap: balance; }
+.kill-ring .ln { z-index: 0; }
+.kill-hint::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--tone); }
+.is-boot .kill-hint::before { background: var(--link); }
+.is-down .kill-hint::before { background: var(--err); }
+.kill-verdict { color: var(--text); text-wrap: pretty; }
+.kill-verdict code { padding: .08em .36em; border-radius: 3px; background: var(--raised); color: var(--bright); }
+
+.pane-head { display: flex; align-items: baseline; gap: 9px; padding-bottom: 12px; font-size: .95rem; color: var(--muted); }
+.pane-head strong { color: var(--bright); font-weight: 620; }
+.pane-head code { margin-left: auto; }
+.pane-head .ico { align-self: center; color: var(--ok); }
+
+.tube { position: relative; height: 176px; padding: 16px 18px; background: var(--bg); border-radius: var(--r-3); overflow: hidden; box-shadow: 0 0 0 1px var(--edge); }
+.now-call { display: flex; gap: 10px; align-items: baseline; font-family: var(--mono); font-size: .92rem; }
+.now-call strong { color: var(--accent); font-weight: 600; }
+.now-call code { font-size: 1em; color: var(--bright); }
+.now-live { margin-top: 14px; font-size: .98rem; line-height: 1.7; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.now-says { font: 400 1.16rem/1.5 var(--sans); color: var(--bright); text-wrap: pretty; }
+.now-live::after { content: ""; display: inline-block; width: .55em; height: 1em; margin-left: 4px; vertical-align: -.14em; background: var(--accent); }
+.tube-boot { font-family: var(--mono); font-size: .92rem; line-height: 1.9; white-space: pre-line; color: var(--link); animation: type 1.3s steps(12) both; }
+@keyframes type { from { clip-path: inset(0 0 100% 0); } }
+/* A dead process goes out as an old screen does. */
+.is-down .tube { background: #000; }
+.is-down .tube::before { content: ""; position: absolute; inset: 0; background: var(--bright); animation: out .5s var(--snap) both; }
+@keyframes out { 0% { transform: scale(1, 1); opacity: .9; } 45% { transform: scale(1, .008); opacity: 1; } 100% { transform: scale(0, .008); opacity: 0; } }
+.tube-off { position: absolute; inset: 0; display: grid; place-content: center; font-family: var(--mono); color: #f7768e; animation: rise .3s .5s both; }
+
+.rows { min-height: 428px; font-family: var(--mono); font-size: .86rem; }
+.row { display: grid; grid-template-columns: 2.2em 5.6em minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 38px; padding: 0 12px; border-radius: var(--r-1); background: var(--bg); margin-top: 1px; animation: commit .5s var(--out) both; }
+@keyframes commit { from { opacity: 0; transform: translateX(-14px); } }
+.row-n { color: var(--muted); }
+.row strong { font-weight: 600; color: var(--bright); }
+.row-arg { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-end { white-space: nowrap; color: var(--ok); }
+.row-open { background: color-mix(in srgb, var(--accent) 13%, var(--bg)); }
+.row-open .row-end { color: var(--accent); }
+.row-cut { background: color-mix(in srgb, var(--warn) 11%, var(--bg)); }
+.row-cut .row-arg, .row-cut strong { color: var(--muted); }
+.row-cut .row-end { color: var(--warn); }
+.row-saved .row-end { animation: stamp .6s var(--out); }
+@keyframes stamp { from { background: var(--ok); color: var(--desk); } }
+/* While the rest is dead, the file is the only thing with light. */
+.is-down .row { box-shadow: inset 2px 0 var(--ok); }
+.is-boot .row { animation: scan .5s ease-out both; }
+.is-boot .row:nth-child(2) { animation-delay: .08s; } .is-boot .row:nth-child(3) { animation-delay: .16s; }
+.is-boot .row:nth-child(4) { animation-delay: .24s; } .is-boot .row:nth-child(5) { animation-delay: .32s; }
+.is-boot .row:nth-child(6) { animation-delay: .4s; } .is-boot .row:nth-child(7) { animation-delay: .48s; }
+.is-boot .row:nth-child(8) { animation-delay: .56s; } .is-boot .row:nth-child(9) { animation-delay: .64s; }
+.is-boot .row:nth-child(10) { animation-delay: .72s; } .is-boot .row:nth-child(11) { animation-delay: .8s; }
+@keyframes scan { 40% { background: color-mix(in srgb, var(--link) 38%, var(--bg)); } }
+.kill-disk .demo-note { margin-top: 16px; max-width: 40em; }
+
+@media (min-width: 900px) {
+  .kill-grid { grid-template: "head head head" auto "mem trigger disk" 1fr / minmax(0, 1fr) auto minmax(0, 1.12fr); column-gap: clamp(28px, 3.6vw, 64px); }
+  .kill-head { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: end; padding-bottom: 20px; }
+  .kill-trigger { width: 300px; }
+  .kill-say { min-height: 9.5em; }
+  .tube { height: 232px; padding: 18px 20px; }
+  .kill-ring { --size: 288px; }
+  .ln-kill-0 { left: 54%; }
+  .ln-kill-1 { left: 49%; top: 40%; width: 74px; height: 26px; }
+  .ln-kill-2 { width: 40px; height: 16px; }
+  .ln-kill-3 { display: none; }
+  .ln-kill-4 { display: block; left: 6%; top: 82%; width: 130px; height: 34px; }
+  .ln-kill-5 { left: 56%; width: 40px; height: 14px; }
+}
+@media (max-width: 420px) {
+  .row { grid-template-columns: 1.7em 4.9em minmax(0, 1fr) auto; gap: 7px; padding: 0 8px; font-size: .8rem; }
+}
+"#
+}

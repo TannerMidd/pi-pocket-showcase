@@ -1,0 +1,274 @@
+/// Memory on one side, disk on the other, and the button between them.
+namespace kill
+
+/// Rows that the ledger shows. The view keeps the newest.
+priv const SHOWN: u64 = 11
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    kit.scene(mut v, .Kill, .Move, .Down) { v =>
+        kit.anchor(mut v, .Kill, 0)
+        v.div { v =>
+            v.class("wrap kill-grid")
+            v.div { v =>
+                v.class("kill-head")
+                kit.anchor(mut v, .Kill, 1)
+                kit.title(mut v, .Kill, "Go on. Press it.")
+                v.p { v =>
+                    v.class("lead")
+                    v.text("Pi Pocket saves every step of a run in one SQLite file. Kill the server when you like. The run continues from the last saved step.")
+                }
+            }
+            trigger(s, mut v)
+            memory(s, mut v)
+            disk(s, mut v)
+        }
+        kit.anchor(mut v, .Kill, 4)
+        kit.anchor(mut v, .Kill, 5)
+    }
+}
+
+priv fn phase_class(s: State) -> str {
+    match s.run.phase {
+        .Running => "is-up",
+        .Down => "is-down",
+        .Booting => "is-boot",
+        .Done => "is-done",
+    }
+}
+
+// ── The button ──────────────────────────────────────────────────────────────
+
+priv fn trigger(s: State, mut v: web.View<Msg>) {
+    let off = s.run.phase == .Down || s.run.phase == .Booting
+    let phase = phase_class(s)
+    let p = std.f32.round(s.run.progress() * 1000.0).to_u32()
+    let tone = match s.run.open() {
+        .Some(step) => match step.replay() {
+            .Resend => "tone-resend",
+            .Safe => "tone-safe",
+            .Unsafe => "tone-unsafe",
+        },
+        .None => "tone-none",
+    }
+    v.div { v =>
+        v.class("kill-trigger $phase $tone")
+        v.div { v =>
+            v.class("kill-ring")
+            v.style_attr("--p:$p")
+            kit.anchor(mut v, .Kill, 2)
+            v.button { v =>
+                v.id("kill-button")
+                v.class("kill-button")
+                v.type_attr("button")
+                v.aria("disabled", if off { "true" } else { "false" })
+                v.aria("describedby", "kill-hint")
+                v.on_click(.Kill)
+                v.span { v =>
+                    v.class("kill-cap")
+                    kit.icon(mut v, .Power)
+                    v.span { v => v.text(if off { "Server is down" } else { "Kill the server" }) }
+                }
+            }
+        }
+        v.div { v =>
+            v.class("kill-say")
+            kit.anchor(mut v, .Kill, 3)
+            v.p { v =>
+                v.id("kill-hint")
+                v.class("kill-hint")
+                v.text(hint(s))
+            }
+            v.div { v =>
+                v.class("kill-verdict")
+                v.role("status")
+                kit.prose(mut v, verdict(s))
+            }
+            if s.run.phase == .Done {
+                kit.button(mut v, .Quiet, .Again) { v =>
+                    kit.icon(mut v, .Replay)
+                    v.text("Run it again")
+                }
+            }
+        }
+    }
+}
+
+/// What a press would do right now.
+pub fn hint(s: State) -> str {
+    match s.run.phase {
+        .Down => return "Everything in memory is gone.",
+        .Booting => return "A new process reads the file.",
+        .Done => return "The run is finished. A press now cuts nothing off.",
+        .Running => {}
+    }
+    let .Some(step) = s.run.open() else { return "" }
+    match step.replay() {
+        .Resend => "Press now, and the request is sent again.",
+        .Safe => "Press now, and the call runs again. It is safe to replay.",
+        .Unsafe => "Press now, and the call is cut off. It will not run twice.",
+    }
+}
+
+/// What the last restart did. Text between backticks is code.
+pub fn verdict(s: State) -> str {
+    let k = s.run.kills
+    if s.run.phase == .Down { return "" }
+    if s.run.phase == .Done {
+        if k == 0 { return "Finished, and nobody touched the server." }
+        return if k == 1 { "Killed once. Finished anyway." } else { "Killed $k times. Finished anyway." }
+    }
+    let lead = if s.run.reloaded { "You reloaded the page. The run came back from your browser’s storage. " } else { "" }
+    let said = match s.run.verdict {
+        .None => "",
+        .Resent(_) => "The model had not answered yet, so Pi Pocket sent the same request again.",
+        .Replayed(step) => {
+            let t = step.tool()
+            "`$t` is safe to replay, so the same call ran again. It sets one reminder, never two."
+        }
+        .Told(step) => {
+            let t = step.tool()
+            "`$t` is not safe to replay, so that call stays cut off. Pi was told, and decides what to do."
+        }
+        .NothingOpen => "Nothing was running, so nothing was lost.",
+    }
+    "$lead$said"
+}
+
+// ── Memory ──────────────────────────────────────────────────────────────────
+
+priv fn memory(s: State, mut v: web.View<Msg>) {
+    let phase = phase_class(s)
+    let pid = s.pid
+    v.div { v =>
+        v.class("kill-memory $phase")
+        v.role("group")
+        v.aria_label("The server process")
+        v.div { v =>
+            v.class("pane-head")
+            v.strong { v => v.text("Server") }
+            v.span { v => v.text("in memory") }
+            v.code { v => v.text(if s.run.phase == .Down { "no process" } else { "pid $pid" }) }
+        }
+        v.div { v =>
+            v.class("tube")
+            match s.run.phase {
+                .Down => v.p { v =>
+                    v.key("down")
+                    v.class("tube-off")
+                    v.text("killed")
+                },
+                .Booting => v.p { v =>
+                    v.key("boot")
+                    v.class("tube-boot")
+                    let n = s.run.rows.len()
+                    v.text("open pocket.sqlite\nread $n rows\nfind the open step")
+                },
+                .Done => v.p { v =>
+                    v.key("done")
+                    v.class("tube-boot")
+                    v.text("The run is over. Every step is on disk.")
+                },
+                .Running => now(s, mut v),
+            }
+        }
+    }
+}
+
+priv fn now(s: State, mut v: web.View<Msg>) {
+    let .Some(step) = s.run.open() else { return }
+    let n = s.run.rows.len()
+    v.div { v =>
+        v.key("s$n")
+        v.class("now")
+        v.p { v =>
+            v.class("now-call")
+            v.strong { v => v.text(if step.replay() == .Resend { "model request" } else { step.tool() }) }
+            if step.replay() != .Resend { v.code { v => v.text(step.arg()) } }
+        }
+        v.pre { v =>
+            v.class(if step.replay() == .Resend { "now-live now-says" } else { "now-live" })
+            v.text(shown(step, s.run.progress()))
+        }
+    }
+}
+
+/// The part of the live text that has arrived. Tools print whole lines; the model streams words.
+pub fn shown(step: Step, p: f32) -> str {
+    let all = step.live()
+    if step.replay() == .Resend {
+        // A request thinks first, then streams.
+        let q = std.f32.clamp((p - 0.22) / 0.7, 0.0, 1.0)
+        let words = all.split(" ")
+        let n: u64 = std.f32.floor(words.len().to_f32() * q).to_u64()
+        let out = std.bytes.Bytes.new()
+        for i in 0..n {
+            if i > 0 { out.push_byte(' ') }
+            out.push_str(words[i])
+        }
+        return std.text.from_utf8_lossy(out.view_of())
+    }
+    let lines = all.split("\n")
+    let n: u64 = std.f32.floor(lines.len().to_f32() * p * 1.12).to_u64()
+    let out = std.bytes.Bytes.new()
+    for i in 0..std.num.min(n, lines.len()) {
+        if i > 0 { out.push_byte('\n') }
+        out.push_str(lines[i])
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+// ── Disk ────────────────────────────────────────────────────────────────────
+
+priv fn disk(s: State, mut v: web.View<Msg>) {
+    let phase = phase_class(s)
+    let total = s.run.rows.len()
+    let from = if total > SHOWN { total - SHOWN } else { 0 }
+    v.div { v =>
+        v.class("kill-disk $phase")
+        v.role("group")
+        v.aria_label("The ledger in pocket.sqlite")
+        v.div { v =>
+            v.class("pane-head")
+            kit.icon(mut v, .Database)
+            v.strong { v => v.text("pocket.sqlite") }
+            v.span { v => v.text("on disk") }
+            if from > 0 { v.code { v => v.text("$from older") } }
+        }
+        v.ol { v =>
+            v.class("rows")
+            for i in from..total { row(s.run.rows[i], i, mut v) }
+        }
+        v.p { v =>
+            v.class("demo-note")
+            v.text(if s.can_store {
+                "A demo with Pi Pocket’s real rules. This ledger is in your browser’s storage, so reload the page mid-run. That counts as a crash too."
+            } else {
+                "A demo with Pi Pocket’s real rules. Your browser blocks storage, so a reload starts a new run."
+            })
+        }
+    }
+}
+
+priv fn row(r: Row, i: u64, mut v: web.View<Msg>) {
+    let n = i + 1
+    v.li { v =>
+        v.key("r$n")
+        v.class(match r.state {
+            .Open => "row row-open",
+            .Saved => "row row-saved",
+            .Cut => "row row-cut",
+        })
+        v.span { v => v.class("row-n"); v.text("$n") }
+        v.strong { v => v.text(r.step.tool()) }
+        v.span { v => v.class("row-arg"); v.text(r.step.arg()) }
+        v.span { v =>
+            v.class("row-end")
+            let k = r.starts
+            v.text(match r.state {
+                .Open => if k > 1 { "start $k" } else { "started" },
+                .Cut => "cut off",
+                .Saved => if k > 1 { "${r.step.result()}, start $k" } else { r.step.result() },
+            })
+        }
+    }
+}

@@ -1,0 +1,51 @@
+/// The line: the states a scene can give to its part. `engine/shell` draws them.
+namespace kit
+
+@derive(Copy, Eq, Show)
+pub enum LineState {
+    /// Alive, nothing to do: the strands breathe slowly.
+    Idle
+    /// Pi works: packets run down the line.
+    Working
+    /// A call waits for a person. The line is amber and stops at `at` (0 is the scene's first anchor, 1 its last).
+    Waiting(f32)
+    /// This part is dead: flat and grey. For the whole page use `server_set(false)`.
+    Dead
+    /// The line is alive up to `at` and dead after it.
+    Resume(f32)
+    /// The strands separate into `n` branches (2 to 7) between the scene's first and last anchor.
+    Fork(u32)
+    /// The branches come together again.
+    Merge
+}
+
+pub fn LineState.encode(s: LineState) -> str {
+    match s {
+        .Idle => "idle",
+        .Working => "working",
+        .Waiting(at) => { let p = pct(at); "waiting:$p" }
+        .Dead => "dead",
+        .Resume(at) => { let p = pct(at); "resume:$p" }
+        .Fork(n) => "fork:$n",
+        .Merge => "merge",
+    }
+}
+
+priv fn pct(at: f32) -> u32 { std.f32.round(std.f32.clamp(at, 0.0, 1.0) * 1000.0).to_u32() }
+
+pub fn LineState.decode(s: str) -> Option<LineState> {
+    let p = s.split(":")
+    let arg: u32 = if p.len() > 1 { (std.num.parse_u64(p[1]) ?? 0).to_u32() } else { 0 }
+    let at: f32 = std.f32.min(arg.to_f32() / 1000.0, 1.0)
+    if p[0] == "idle" { return .Some(.Idle) }
+    if p[0] == "working" { return .Some(.Working) }
+    if p[0] == "waiting" { return .Some(.Waiting(at)) }
+    if p[0] == "dead" { return .Some(.Dead) }
+    if p[0] == "resume" { return .Some(.Resume(at)) }
+    if p[0] == "fork" {
+        let n: u32 = if arg < 2 { 2 } else if arg > 7 { 7 } else { arg }
+        return .Some(.Fork(n))
+    }
+    if p[0] == "merge" { return .Some(.Merge) }
+    .None
+}

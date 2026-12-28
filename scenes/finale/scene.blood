@@ -1,0 +1,46 @@
+/// Placeholder for scene 9. See `ENGINE.md` for the contract. Its agent replaces this file.
+namespace finale
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Move
+    Down
+}
+
+@derive(Copy)
+pub struct State {
+    pub tick: kit.Ticker
+}
+
+pub fn new(_init: str) -> State { State { tick: kit.Ticker.new() } }
+
+pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
+    s.tick.start(mut cmds, "#finale")
+    // Shows what the line can do here, until the scene drives it.
+    kit.line_set(mut cmds, .Finale, .Working)
+}
+
+pub fn on(mut _s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .Move => kit.pointer_send(mut cmds, ev, false),
+        .Down => kit.pointer_send(mut cmds, ev, true),
+    }
+    false
+}
+
+pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    let _ = s.tick.on_host(ev, mut cmds)
+    false
+}
+
+pub fn draw(_s: State, mut v: web.View<Msg>) {
+    kit.scene(mut v, .Finale, .Move, .Down) { v =>
+        kit.anchor(mut v, .Finale, 0)
+        kit.anchor(mut v, .Finale, 1)
+        kit.anchor(mut v, .Finale, 2)
+        v.div { v =>
+            v.class("wrap")
+            kit.title(mut v, .Finale, "Start your own run")
+        }
+    }
+}

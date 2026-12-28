@@ -1,0 +1,139 @@
+namespace kill
+
+/// Runs until the end, or fails after a time that no run needs.
+priv fn finish(mut r: Run) -> bool {
+    for _ in 0..4000 {
+        if r.phase == .Done { return true }
+        let _ = r.step(50.0)
+    }
+    false
+}
+
+/// Runs until `s` is open and `ms` into it.
+priv fn until(mut r: Run, s: Step, ms: f32) -> bool {
+    for _ in 0..4000 {
+        if r.open() == .Some(s) && r.at >= ms { return true }
+        let _ = r.step(50.0)
+    }
+    false
+}
+
+priv fn restart(mut r: Run) {
+    r.kill()
+    r.boot()
+    r.resume()
+}
+
+priv fn count(r: Run, s: Step, state: RowState) -> u64 {
+    let n: u64 = 0
+    for w in r.rows { if w.step == s && w.state == state { n += 1 } }
+    n
+}
+
+test "a run without a crash commits 9 steps, each started once" {
+    let r = Run.new()
+    assert finish(mut r)
+    assert r.rows.len() == 9
+    for w in r.rows {
+        assert w.state == .Saved
+        assert w.starts == 1
+    }
+    assert r.kills == 0
+}
+
+test "bash is cut off, the model is told, and the same call never starts twice" {
+    let r = Run.new()
+    assert until(mut r, .Test, 2000.0)
+    let before = r.rows.len()
+    restart(mut r)
+    assert r.verdict == .Told(.Test)
+    assert r.rows[before - 1] == Row { step: .Test, state: .Cut, starts: 1 }
+    assert r.open() == .Some(.TellTest)
+    assert finish(mut r)
+    assert count(r, .Test, .Cut) == 1
+    assert count(r, .Test, .Saved) == 1
+}
+
+test "schedule is safe to replay: the same row runs again" {
+    let r = Run.new()
+    assert until(mut r, .Timer, 1000.0)
+    let before = r.rows.len()
+    restart(mut r)
+    assert r.verdict == .Replayed(.Timer)
+    assert r.rows.len() == before
+    assert r.rows[before - 1] == Row { step: .Timer, state: .Open, starts: 2 }
+    assert finish(mut r)
+    assert count(r, .Timer, .Saved) == 1
+    assert count(r, .Timer, .Cut) == 0
+}
+
+test "an edit is checked before a new edit" {
+    let r = Run.new()
+    assert until(mut r, .Edit, 100.0)
+    restart(mut r)
+    let seen: Vec<Step> = []
+    for _ in 0..4 {
+        let .Some(s) = r.open() else { assert false; return }
+        seen.push(s)
+        while r.open() == .Some(s) { let _ = r.step(50.0) }
+    }
+    assert seen == [Step.TellEdit, Step.Recheck, Step.AskEditAgain, Step.Edit]
+}
+
+test "a model request is sent again" {
+    let r = Run.new()
+    assert until(mut r, .AskTest, 900.0)
+    restart(mut r)
+    assert r.verdict == .Resent(.AskTest)
+    assert r.at == 0.0
+    assert finish(mut r)
+    assert r.rows.len() == 9
+}
+
+test "a crash at any moment keeps every commit, and the run still ends" {
+    for m in 0..130 {
+        let r = Run.new()
+        for _ in 0..m { let _ = r.step(200.0) }
+        let saved: Vec<Row> = []
+        for w in r.rows { if w.state == .Saved { saved.push(w) } }
+        restart(mut r)
+        // Again at once, in the first moments of the new process.
+        let _ = r.step(120.0)
+        restart(mut r)
+        for i in 0..saved.len() { assert r.rows[i] == saved[i] }
+        assert finish(mut r)
+        for w in r.rows {
+            assert w.state != .Open
+            if w.step.replay() == .Unsafe { assert w.starts == 1 }
+        }
+        assert r.kills == 2
+    }
+}
+
+test "a kill while the server is down does nothing" {
+    let r = Run.new()
+    r.kill()
+    r.kill()
+    assert r.kills == 1
+    r.boot()
+    r.kill()
+    assert r.kills == 1
+}
+
+test "a saved run comes back from storage at every step" {
+    let r = Run.new()
+    for _ in 0..600 {
+        let .Some(back) = Run.decode(r.encode()) else { assert false; return }
+        assert back.rows == r.rows
+        assert back.todo == r.todo
+        assert back.kills == r.kills
+        assert back.open() == r.open()
+        let _ = r.step(50.0)
+    }
+    assert r.phase == .Done
+}
+
+test "storage that is empty, old or broken starts a new run" {
+    let bad: Vec<str> = ["", "2|0|as1,|b", "1|x|as1,|b", "1|0||b", "1|0|zs1,|", "1|0|as1,|b", "1|0|a,|", "hello"]
+    for b in bad { assert Run.decode(b) is .None }
+}

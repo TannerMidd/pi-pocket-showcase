@@ -1,0 +1,153 @@
+/// The simulated session that both devices show, without any drawing.
+namespace hero
+
+@derive(Copy, Eq, Show)
+pub enum Kind {
+    /// The visitor.
+    You
+    /// Pi's words; they stream.
+    Say
+    Read
+    Edit
+    Test
+}
+
+@derive(Copy, Eq, Show)
+pub enum Mark {
+    Live
+    Done
+    /// Cut off by a restart.
+    Cut
+}
+
+@derive(Eq, Show)
+pub struct Turn {
+    pub kind: Kind
+    pub text: str
+    pub mark: Mark
+    /// Milliseconds since it started.
+    pub at: f32
+    /// Its number in the session: a stable key for the view.
+    pub id: u32
+}
+
+pub struct Session {
+    pub turns: Vec<Turn>
+    pub queue: Vec<(Kind, str)>
+    pub up: bool
+    priv next: u32
+    /// Time before the next turn starts.
+    priv rest: f32
+}
+
+priv const REST: f32 = 420.0
+/// Older turns leave the devices.
+priv const KEEP: u64 = 14
+
+pub fn Session.new() -> Session {
+    let s = Session { turns: [], queue: [], up: true, next: 0, rest: 700.0 }
+    s.turns.push(Turn { kind: .You, text: "Free shipping skips orders of exactly $$50. Fix it and run the tests.", mark: .Done, at: 0.0, id: 0 })
+    s.next = 1
+    s.queue.push((Kind.Read, "src/shipping.js"))
+    s.queue.push((Kind.Say, "The cart excludes the cutoff. I’ll change `>` to `>=`."))
+    s.queue.push((Kind.Edit, "src/shipping.js"))
+    s.queue.push((Kind.Test, "node --test"))
+    s.queue.push((Kind.Say, "All 3 tests pass. $$50 now ships free."))
+    s
+}
+
+pub fn Kind.length(k: Kind, text: str) -> f32 {
+    match k {
+        .You => 0.0,
+        .Say => 500.0 + text.len().to_f32() * 26.0,
+        .Read => 1000.0,
+        .Edit => 1300.0,
+        .Test => 2700.0,
+    }
+}
+
+/// The turn that runs now.
+pub fn Session.live(s: Session) -> Option<u64> {
+    for i in 0..s.turns.len() { if s.turns[i].mark == .Live { return .Some(i) } }
+    .None
+}
+
+pub fn Session.busy(s: Session) -> bool { s.live() is .Some(_) || !s.queue.is_empty() }
+
+/// 0 to 1 through a turn.
+pub fn Turn.progress(t: Turn) -> f32 {
+    if t.mark == .Done { return 1.0 }
+    std.f32.clamp(t.at / std.f32.max(t.kind.length(t.text), 1.0), 0.0, 1.0)
+}
+
+/// Lets `ms` pass. True when a turn started or ended.
+pub fn Session.step(mut s: Session, ms: f32) -> bool {
+    if !s.up { return false }
+    if s.live() is .Some(i) {
+        s.turns[i].at += ms
+        if s.turns[i].progress() < 1.0 { return false }
+        s.turns[i].mark = .Done
+        s.rest = REST
+        return true
+    }
+    if s.queue.is_empty() { return false }
+    s.rest -= ms
+    if s.rest > 0.0 { return false }
+    let (kind, text) = s.queue.remove(0) ?? return false
+    s.start(kind, text)
+    true
+}
+
+priv fn Session.start(mut s: Session, kind: Kind, text: str) {
+    let id = s.next
+    s.next += 1
+    s.turns.push(Turn { kind, text: text.clone(), mark: if kind == .You { .Done } else { .Live }, at: 0.0, id })
+    if kind == .You { s.rest = REST }
+    if s.turns.len() > KEEP { let _ = s.turns.remove(0) ?? return }
+}
+
+/// A message from one of the devices. It waits in the queue while Pi works, as in the product.
+pub fn Session.send(mut s: Session, text: str) {
+    let t = text.trim()
+    if t.is_empty() { return }
+    s.queue.push((Kind.You, t.clone()))
+    if t == ASK_TESTS {
+        s.queue.push((Kind.Test, "node --test"))
+        s.queue.push((Kind.Say, "All 3 tests still pass."))
+    } else if t == ASK_WHY {
+        s.queue.push((Kind.Read, "src/shipping.js"))
+        s.queue.push((Kind.Say, "The rule was `cents > 5000`, so 5000 itself missed out. Now it is `cents >= 5000`."))
+    } else {
+        s.queue.push((Kind.Say, "I’m the demo, so I can’t work on that. Install Pi Pocket, and the real Pi answers from your own computer."))
+    }
+    if s.live() is .None { s.rest = 0.0 }
+}
+
+pub const ASK_TESTS: str = "Run the tests again"
+pub const ASK_WHY: str = "What was wrong?"
+
+/// Messages that wait for Pi.
+pub fn Session.queued(s: Session) -> u64 {
+    let n: u64 = 0
+    for q in s.queue { if q.0 == .You { n += 1 } }
+    n
+}
+
+/// The server went down or came back. These tools are not safe to replay: the open call is closed, Pi says so, and
+/// starts a new one. An answer that was not finished is asked for again.
+pub fn Session.server(mut s: Session, up: bool) {
+    if s.up == up { return }
+    s.up = up
+    if !up { return }
+    let .Some(i) = s.live() else { return }
+    if s.turns[i].kind == .Say {
+        s.turns[i].at = 0.0
+        return
+    }
+    s.turns[i].mark = .Cut
+    let kind = s.turns[i].kind
+    let text = s.turns[i].text.clone()
+    s.queue.insert(0, (kind, move text)) ?? return
+    s.queue.insert(0, (Kind.Say, "The restart cut off that call. I’ll start a new one.")) ?? return
+    s.rest = REST
+}

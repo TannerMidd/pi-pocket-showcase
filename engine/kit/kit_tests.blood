@@ -1,0 +1,85 @@
+namespace kit
+
+test "scenes round-trip through their ids and keep their order" {
+    for i in 0..SCENE_COUNT {
+        let .Some(s) = Scene.at(i) else { assert false; return }
+        assert s.index() == i
+        assert Scene.from_id(s.id()) == .Some(s)
+    }
+    assert Scene.at(SCENE_COUNT) == .None
+    assert Scene.from_id("nope") == .None
+}
+
+test "line states round-trip through the bus" {
+    let all: Vec<LineState> = [.Idle, .Working, .Waiting(0.5), .Dead, .Resume(0.25), .Fork(5), .Merge]
+    for s in all { assert LineState.decode(s.encode()) == .Some(s) }
+    assert LineState.decode("fork:99") == .Some(.Fork(7))
+    assert LineState.decode("nonsense") == .None
+}
+
+priv fn bus_of(topic: str, data: str) -> Option<Bus> {
+    Bus.decode(web.BroadcastMsg { topic: topic.clone(), data: data.clone() })
+}
+
+test "bus messages decode, and unknown ones are refused" {
+    assert bus_of("line.kill", "working") == .Some(Bus.Line { scene: .Kill, state: .Working })
+    assert bus_of("theme", "lantern,10,20") == .Some(Bus.Theme { theme: .Lantern, x: 10.0, y: 20.0 })
+    assert bus_of("server", "0,kill") == .Some(Bus.Server { up: false, scene: .Kill })
+    assert bus_of("ptr", "3,4,1") == .Some(Bus.Pointer { x: 3.0, y: 4.0, down: true })
+    assert bus_of("theme", "nope,1,2") == .None
+    assert bus_of("line.nope", "working") == .None
+    assert bus_of("other", "x") == .None
+}
+
+test "colors print as hex and mix" {
+    assert hex(0xeb927b) == "#eb927b"
+    assert hex(0x000a0b) == "#000a0b"
+    assert mix(0x000000, 0xffffff, 0.0) == 0x000000
+    assert mix(0x000000, 0xffffff, 1.0) == 0xffffff
+    assert mix(0x000000, 0xff0000, 0.5) == 0x800000
+}
+
+test "every theme keeps readable contrast on every plane" {
+    for i in 0..THEME_COUNT {
+        let .Some(t) = Theme.at(i) else { assert false; return }
+        let p = t.palette()
+        let planes: Vec<u32> = [p.desk, p.bg, p.card, p.well]
+        for plane in planes {
+            assert contrast(p.text, plane) >= 6.0
+            assert contrast(p.bright, plane) >= 9.0
+            assert contrast(p.muted, plane) >= 4.5
+            assert contrast(p.accent, plane) >= 4.5
+            assert contrast(p.link, plane) >= 4.5
+            assert contrast(p.warn, plane) >= 4.5
+            assert contrast(p.err, plane) >= 4.5
+            assert contrast(p.ok, plane) >= 4.5
+        }
+        assert contrast(p.ink, p.accent) >= 4.5
+        assert contrast(p.bright, p.raised) >= 4.5
+    }
+}
+
+test "css_min removes comments and space but keeps meaning" {
+    assert css_min("a  {\n color : red ; }\n/* x */ b > c { margin: 0 auto }") == "a{color :red;}b>c{margin:0 auto}"
+    assert css_min("a::after { content: \"a  /* b */\"; }") == "a::after{content:\"a  /* b */\";}"
+    assert css_min(".a :hover { x: calc(1px + 2px) }") == ".a :hover{x:calc(1px + 2px)}"
+    assert css_min("@media (min-width: 40em) and (hover) { a { b: c } }") == "@media (min-width:40em) and (hover){a{b:c}}"
+}
+
+test "the clock stands still off screen and clamps long frames" {
+    let t = Ticker.new()
+    let cmds = web.Cmds.new<web.NoMsg>()
+    let frame = web.HostEvent.decode(1, 901, "1000,5000,1,390,844,0")
+    // Off screen: no simulation time passes.
+    assert t.on_host(frame, mut cmds) == .View
+    assert t.now == 0.0
+    assert t.on_host(web.HostEvent.decode(6, 900, "1,1"), mut cmds) == .View
+    assert t.on_screen()
+    assert cmds.host.len() == 1
+    assert t.on_host(frame, mut cmds) == .Frame(100.0)
+    assert t.now == 100.0
+    // An event with another id is not the clock's.
+    assert t.on_host(web.HostEvent.decode(2, 5, ""), mut cmds) == .Other
+    assert t.every(30.0, 50.0) == 0.0
+    assert t.every(30.0, 50.0) == 60.0
+}

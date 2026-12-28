@@ -1,0 +1,93 @@
+namespace kill
+
+priv fn play(mut s: State, mut cmds: web.Cmds<Msg>, ms: u32) {
+    let left = ms
+    while left > 0 {
+        let _ = host(mut s, web.HostEvent.decode(1, 901, "0,50,1,1440,900,0"), mut cmds)
+        left = left.saturating_sub(50)
+    }
+}
+
+/// A scene on screen, with storage that answers `saved`.
+priv fn open(saved: str, mut cmds: web.Cmds<Msg>) -> State {
+    let s = new("")
+    init(mut s, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(10, REQ_PROBE, "1"), mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(10, REQ_LOAD, saved), mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "1,1"), mut cmds)
+    s
+}
+
+priv fn press(mut s: State, mut cmds: web.Cmds<Msg>) -> bool { on(mut s, .Kill, web.Event.empty(), mut cmds) }
+
+test "press, wait, and the run goes on by itself" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open("", mut cmds)
+    play(mut s, mut cmds, 3000)
+    assert s.run.open() == .Some(.Read)
+    assert press(mut s, mut cmds)
+    assert !press(mut s, mut cmds)
+    assert s.run.phase == .Down
+    assert host(mut s, web.HostEvent.decode(2, life_id(s), ""), mut cmds)
+    assert s.run.phase == .Booting
+    // The timer of an older life changes nothing.
+    assert !host(mut s, web.HostEvent.decode(2, life_id(s) - 1, ""), mut cmds)
+    assert host(mut s, web.HostEvent.decode(2, life_id(s) + 1, ""), mut cmds)
+    assert s.run.phase == .Running
+    assert s.run.verdict == .Told(.Read)
+}
+
+test "a reload mid-run resumes from storage as a crash" {
+    let cmds = web.Cmds.new<Msg>()
+    let first = open("", mut cmds)
+    play(mut first, mut cmds, 9000)
+    let saved = first.run.encode()
+    let s = open(saved, mut cmds)
+    assert s.run.phase == .Booting
+    assert s.run.reloaded
+    assert s.run.rows == first.run.rows
+    assert host(mut s, web.HostEvent.decode(2, life_id(s) + 1, ""), mut cmds)
+    assert s.run.phase == .Running
+    assert verdict(s).starts_with("You reloaded")
+}
+
+test "without storage the scene still runs, and says so" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = new("")
+    init(mut s, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(10, REQ_PROBE, ""), mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(10, REQ_LOAD, ""), mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "1,1"), mut cmds)
+    assert !s.can_store
+    play(mut s, mut cmds, 40000)
+    assert s.run.phase == .Done
+    let v = web.View.new<Msg>()
+    draw(s, mut v)
+    assert v.render_html(.Static).contains("Your browser blocks storage")
+}
+
+test "nothing moves while the scene is off screen" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open("", mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "0,0"), mut cmds)
+    let at = s.run.at
+    play(mut s, mut cmds, 5000)
+    assert s.run.at == at
+}
+
+test "live text arrives in parts and is complete before the commit" {
+    for i in 0..STEP_COUNT {
+        let .Some(step) = Step.at(i) else { assert false; return }
+        assert shown(step, 0.0) == ""
+        assert shown(step, 0.95) == step.live()
+    }
+}
+
+test "the server's HTML has the heading, the button and the ledger" {
+    let v = web.View.new<Msg>()
+    draw(new(""), mut v)
+    let html = v.render_html(.Static)
+    assert html.contains("<h2")
+    assert html.contains("Kill the server")
+    assert html.contains("pocket.sqlite")
+}

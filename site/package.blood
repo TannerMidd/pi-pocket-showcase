@@ -1,0 +1,31 @@
+/// Builds the static site: one page, one hashed asset for each island, and the style sheet.
+Package {
+    name: "site"
+    src: "."
+    entry: "site.main"
+    deps: [
+        Dep {
+            name: "web"
+            source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "3f1b2592314d5529a44578bd515bc5dcc8f164f1", path: "pkg/web" }
+            caps: []
+        }
+        Dep {
+            name: "web_build"
+            source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "3f1b2592314d5529a44578bd515bc5dcc8f164f1", path: "pkg/web_build" }
+            caps: [.Fs, .Stdio]
+        }
+        Dep { name: "kit", caps: [] }
+        Dep { name: "line", caps: [] }
+        Dep { name: "hero", caps: [] }
+        Dep { name: "kill", caps: [] }
+        Dep { name: "gate", caps: [] }
+        Dep { name: "swarm", caps: [] }
+        Dep { name: "crew", caps: [] }
+        Dep { name: "recall", caps: [] }
+        Dep { name: "themes", caps: [] }
+        Dep { name: "more", caps: [] }
+        Dep { name: "finale", caps: [] }
+    ]
+    caps: [.Fs, .Stdio]
+    test_caps: []
+}

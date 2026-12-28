@@ -1,0 +1,74 @@
+namespace hero
+
+pub fn css() -> str {
+    r#"
+.scene-hero { padding-top: clamp(18px, 2.6vw, 34px); padding-bottom: clamp(56px, 8vh, 110px); }
+.brand { display: flex; align-items: center; gap: 12px; color: var(--bright); font-size: 1.12rem; letter-spacing: -.02em; }
+.brand strong { font-weight: 640; }
+.brand img { display: block; border-radius: 8px; }
+.hero-title { margin-top: clamp(38px, 7.4vh, 84px); font-size: var(--t-huge); font-weight: 680; line-height: .88; letter-spacing: -.062em; color: var(--bright); }
+.hero-title span { display: block; }
+.hero-intro { position: relative; display: grid; gap: 28px; margin-top: clamp(26px, 4.4vh, 46px); }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.stage { position: relative; margin-top: 96px; }
+.hero-note { margin-top: 28px; }
+
+/* The line comes in from the right, passes under the words, and runs through both devices. */
+.ln-hero-0 { left: 103%; top: 30px; width: 40px; height: 12px; }
+.ln-hero-1 { left: calc(100% + 14px); top: 50%; width: 46px; height: 16px; }
+.ln-hero-2 { left: 42%; top: -46px; width: 84px; height: 22px; }
+.ln-hero-3 { left: -8px; top: 38%; width: 60px; height: 16px; }
+.ln-hero-4 { left: 90%; top: 100%; width: 26px; height: 8px; }
+
+/* Small screens: the desktop is a mirror behind the phone. The phone is the one to type on. */
+.hero-desktop { --u: .7px; height: 270px; margin-inline: 4px; }
+.hero-desktop .composer, .hero-desktop .chips { display: none; }
+.hero-desktop .chat { padding-bottom: 84px; }
+.hero-phone { --u: min(1px, calc((100vw - 48px) / 330)); --field: 16px; margin: -84px auto 0; }
+.side { display: none; }
+.win { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; min-height: 0; }
+.win-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.win-main .chat-col { width: 100%; max-width: 660px; margin-inline: auto; }
+.win-main .composer { width: calc(100% - 36px); max-width: 640px; margin-inline: auto; }
+.win-main .chips { width: calc(100% - 36px); max-width: 640px; margin-inline: auto; padding-inline: 0; }
+.side { padding: 16px 12px; width: 232px; background: var(--well); border-right: 1px solid var(--edge); }
+.side-title { padding: 0 8px 12px; font-size: 1.15em; font-weight: 640; color: var(--bright); }
+.side-row { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 9px; border-radius: var(--r-1); color: var(--muted); white-space: nowrap; }
+.side-row span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
+.side-row .dot { margin-left: auto; flex: none; background: var(--accent); }
+.side-row.is-here { background: var(--mine); color: var(--bright); }
+.side-row.is-here .ico { color: var(--accent); }
+.beat { display: grid; gap: calc(9 * var(--u)); min-width: 0; }
+.chips { display: flex; gap: 8px; padding: 0 calc(12 * var(--u)) calc(9 * var(--u)); }
+.chip { min-height: 36px; padding: 0 calc(12 * var(--u)); border-radius: 18px; background: var(--raised); color: var(--bright); font-size: .88em; white-space: nowrap; transition: background .14s; }
+.chip:hover { background: color-mix(in srgb, var(--raised), var(--bright) 14%); }
+.offline { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: var(--r-1); background: var(--err); color: #14060a; font-weight: 620; white-space: nowrap; animation: rise .3s var(--out); }
+[data-server="down"] .dev .screen > .offline { filter: none; }
+
+@media (min-width: 700px) {
+  .hero-intro { grid-template-columns: minmax(0, 34em); }
+  .hero-desktop { --u: .94px; height: 610px; margin: 0; width: calc(100% - 130px); }
+  .hero-desktop .composer, .hero-desktop .chips { display: flex; }
+  .hero-desktop .composer { display: block; }
+  .hero-desktop .chat { padding-bottom: 0; }
+  .hero-desktop .chat-col { padding-right: 150px; }
+  .hero-desktop .composer, .hero-desktop .chips { margin-left: 18px; width: calc(100% - 180px); }
+  .hero-phone { position: absolute; right: 0; top: 74px; margin: 0; --u: .9px; --field: 0px; }
+  .stage { margin-top: clamp(48px, 8vh, 84px); }
+  .ln-hero-0 { left: 104%; top: 110px; width: 90px; height: 24px; }
+  .ln-hero-1 { left: 96%; top: 40%; width: 110px; height: 34px; }
+  .ln-hero-2 { left: 58%; top: -20px; width: 110px; height: 34px; }
+  .ln-hero-3 { left: 40%; top: 74%; width: 120px; height: 30px; }
+  .ln-hero-4 { left: 64%; }
+}
+@media (min-width: 1160px) {
+  .win { grid-template-columns: 232px minmax(0, 1fr); }
+  .side { display: block; }
+  .hero-desktop { width: calc(100% - 170px); }
+  .hero-desktop .chat-col { padding-right: calc(18 * var(--u)); }
+  .hero-desktop .composer, .hero-desktop .chips { margin-inline: auto; width: calc(100% - 36px); }
+  .ln-hero-1 { left: 80%; top: 30px; width: 260px; height: 44px; }
+  .ln-hero-2 { left: 30%; top: 16px; width: 150px; height: 40px; }
+}
+"#
+}

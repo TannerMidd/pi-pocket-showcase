@@ -1,0 +1,148 @@
+/// The scene around the run: clock, timers, storage, and what it tells the rest of the page.
+namespace kill
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Kill
+    Again
+    Move
+    Down
+}
+
+pub struct State {
+    pub tick: kit.Ticker
+    pub run: Run
+    /// Part of a new process's name, so that visitors see a new one start.
+    pub pid: u32
+    /// The browser keeps what we store.
+    pub can_store: bool
+    /// Storage has answered.
+    pub loaded: bool
+    /// Counts restarts, so a timer of an older one changes nothing.
+    pub life: u32
+}
+
+priv const KEY: str = "pi-pocket-showcase.run"
+priv const PROBE: str = "pi-pocket-showcase.probe"
+
+priv const REQ_PROBE: u32 = 10
+priv const REQ_LOAD: u32 = 11
+/// Timers have their own ids for each restart: 100 + life * 2, and one more for the second.
+priv const REQ_LIFE: u32 = 100
+
+priv const DOWN_MS: u32 = 1500
+priv const BOOT_MS: u32 = 1500
+
+pub fn new(_init: str) -> State {
+    State { tick: kit.Ticker.new(), run: Run.new(), pid: 4127, can_store: true, loaded: false, life: 0 }
+}
+
+pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
+    cmds.storage_set(PROBE, "1")
+    cmds.storage_get(REQ_PROBE, PROBE)
+    cmds.storage_get(REQ_LOAD, KEY)
+    s.tick.start(mut cmds, "#kill")
+}
+
+priv fn life_id(s: State) -> u32 { REQ_LIFE + (s.life % 400) * 2 }
+
+priv fn save(s: State, mut cmds: web.Cmds<Msg>) { cmds.storage_set(KEY, s.run.encode()) }
+
+/// Tells the line what this scene does now.
+priv fn tell(s: State, mut cmds: web.Cmds<Msg>) {
+    kit.line_set(mut cmds, .Kill, if s.run.phase == .Running { .Working } else { .Idle })
+}
+
+priv fn boot(mut s: State, mut cmds: web.Cmds<Msg>) {
+    s.run.boot()
+    s.pid += 37 + s.run.rows.len().to_u32() * 3
+    cmds.timeout(life_id(s) + 1, BOOT_MS)
+}
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .Kill => {
+            if s.run.phase == .Down || s.run.phase == .Booting { return false }
+            s.run.kill()
+            s.life += 1
+            save(s, mut cmds)
+            kit.server_set(mut cmds, false, .Kill)
+            cmds.timeout(life_id(s), DOWN_MS)
+            true
+        }
+        .Again => {
+            if s.run.phase != .Done { return false }
+            s.run = Run.new()
+            save(s, mut cmds)
+            tell(s, mut cmds)
+            // The button that had the focus is gone.
+            cmds.focus_sel_no_scroll("#kill-button")
+            true
+        }
+        .Move => {
+            kit.pointer_send(mut cmds, ev, false)
+            false
+        }
+        .Down => {
+            kit.pointer_send(mut cmds, ev, true)
+            false
+        }
+    }
+}
+
+pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    match s.tick.on_host(ev, mut cmds) {
+        .Frame(dt) => {
+            if !s.loaded { return false }
+            // Twenty drawings each second are enough for text.
+            let ms = s.tick.every(dt, 50.0)
+            if ms == 0.0 || s.run.phase != .Running { return false }
+            if s.run.step(ms) {
+                save(s, mut cmds)
+                kit.line_pulse(mut cmds, .Kill)
+                tell(s, mut cmds)
+            }
+            return true
+        }
+        .View => return false,
+        .Other => {}
+    }
+    match ev {
+        .Storage(id, value) => {
+            if id == REQ_PROBE { s.can_store = value == "1" }
+            if id == REQ_LOAD {
+                s.loaded = true
+                if Run.decode(value) is .Some(_) { return load(mut s, value, mut cmds) }
+                tell(s, mut cmds)
+            }
+            true
+        }
+        .Timeout(id) => {
+            if id == life_id(s) && s.run.phase == .Down {
+                boot(mut s, mut cmds)
+                return true
+            }
+            if id == life_id(s) + 1 && s.run.phase == .Booting {
+                s.run.resume()
+                save(s, mut cmds)
+                kit.server_set(mut cmds, true, .Kill)
+                tell(s, mut cmds)
+                return true
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+/// A reload of the page is a crash too: the open step was in memory, the rows were in storage.
+priv fn load(mut s: State, value: str, mut cmds: web.Cmds<Msg>) -> bool {
+    let .Some(r) = Run.decode(value) else { return false }
+    s.run = move r
+    if s.run.phase == .Done { return true }
+    s.run.crash()
+    s.run.reloaded = true
+    s.life += 1
+    boot(mut s, mut cmds)
+    true
+}

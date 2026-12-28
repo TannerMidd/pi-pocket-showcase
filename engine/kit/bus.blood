@@ -1,0 +1,95 @@
+/// The page bus. Islands are separate wasm modules, so they talk through typed broadcasts.
+/// State topics are sticky: an island that loads late gets the latest value of each one at once.
+namespace kit
+
+priv const TOPIC_LINE: str = "line"
+priv const TOPIC_THEME: str = "theme"
+priv const TOPIC_SERVER: str = "server"
+priv const TOPIC_PULSE: str = "pulse"
+priv const TOPIC_PTR: str = "ptr"
+
+@derive(Copy, Eq, Show)
+pub enum Bus {
+    /// A scene changed the state of its part of the line.
+    Line { scene: Scene, state: LineState }
+    /// One bright packet runs down the line from this scene.
+    Pulse(Scene)
+    /// The theme of the whole page. `x` and `y` are where the visitor tapped, in viewport pixels.
+    Theme { theme: Theme, x: f32, y: f32 }
+    /// The simulated server went down (`up: false`) or came back. `scene` is where it happened.
+    Server { up: bool, scene: Scene }
+    /// The pointer over a scene, in viewport pixels.
+    Pointer { x: f32, y: f32, down: bool }
+}
+
+/// Sets the state of one scene's part of the line.
+pub fn line_set<M>(mut cmds: web.Cmds<M>, scene: Scene, state: LineState) {
+    let id = scene.id()
+    let code = state.encode()
+    cmds.broadcast_sticky("$TOPIC_LINE.$id", code)
+}
+
+/// Sends one bright packet down the line from `scene`: a step was committed, a message arrived.
+pub fn line_pulse<M>(mut cmds: web.Cmds<M>, scene: Scene) { cmds.broadcast(TOPIC_PULSE, scene.id()) }
+
+/// Changes the theme of the whole page. The new look grows as a circle from (`x`, `y`).
+pub fn theme_set<M>(mut cmds: web.Cmds<M>, theme: Theme, x: f64, y: f64) {
+    let id = theme.id()
+    let px = x.to_i64()
+    let py = y.to_i64()
+    cmds.broadcast_sticky(TOPIC_THEME, "$id,$px,$py")
+}
+
+/// Takes the simulated server down or up for the whole page: the line, the hero devices, every scene that listens.
+pub fn server_set<M>(mut cmds: web.Cmds<M>, up: bool, scene: Scene) {
+    let id = scene.id()
+    let flag = if up { "1" } else { "0" }
+    cmds.broadcast_sticky(TOPIC_SERVER, "$flag,$id")
+}
+
+/// Forwards a pointer event of the scene root to the line. `down` is a press.
+pub fn pointer_send<M>(mut cmds: web.Cmds<M>, ev: web.Event, down: bool) {
+    let p = web.PointerEvent.parse(ev.value)
+    let px = p.client_x.to_i64()
+    let py = p.client_y.to_i64()
+    let flag = if down { "1" } else { "0" }
+    cmds.broadcast(TOPIC_PTR, "$px,$py,$flag")
+}
+
+priv fn bus_num(s: str) -> f32 { (std.num.parse_f64(s) ?? 0.0).to_f32() }
+
+/// Decodes a broadcast. `.None` for a topic or a value that this engine does not know.
+pub fn Bus.decode(m: web.BroadcastMsg) -> Option<Bus> {
+    let p = m.data.split(",")
+    let n = p.len()
+    if m.topic.starts_with("line.") {
+        let id = m.topic[5..m.topic.len()].clone()
+        let .Some(scene) = Scene.from_id(id) else { return .None }
+        let .Some(state) = LineState.decode(m.data) else { return .None }
+        return .Some(Bus.Line { scene, state })
+    }
+    if m.topic == TOPIC_PULSE {
+        let .Some(scene) = Scene.from_id(m.data) else { return .None }
+        return .Some(Bus.Pulse(scene))
+    }
+    if m.topic == TOPIC_THEME && n == 3 {
+        let .Some(theme) = Theme.from_id(p[0]) else { return .None }
+        return .Some(Bus.Theme { theme, x: bus_num(p[1]), y: bus_num(p[2]) })
+    }
+    if m.topic == TOPIC_SERVER && n == 2 {
+        let .Some(scene) = Scene.from_id(p[1]) else { return .None }
+        return .Some(Bus.Server { up: p[0] == "1", scene })
+    }
+    if m.topic == TOPIC_PTR && n == 3 {
+        return .Some(Bus.Pointer { x: bus_num(p[0]), y: bus_num(p[1]), down: p[2] == "1" })
+    }
+    .None
+}
+
+/// The bus message in a host event, if it is one.
+pub fn Bus.of(ev: web.HostEvent) -> Option<Bus> {
+    match ev {
+        .Broadcast(m) => Bus.decode(m),
+        _ => .None,
+    }
+}

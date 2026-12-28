@@ -1,0 +1,68 @@
+/// The scene registry. The order here is the order on the page and along the line.
+namespace kit
+
+@derive(Copy, Eq, Show)
+pub enum Scene {
+    Hero
+    Kill
+    Gate
+    Swarm
+    Crew
+    Recall
+    Themes
+    More
+    Finale
+}
+
+pub const SCENE_COUNT: u64 = 9
+
+/// The section id, the island name and the wasm file name of a scene.
+pub fn Scene.id(s: Scene) -> str {
+    match s {
+        .Hero => "hero",
+        .Kill => "kill",
+        .Gate => "gate",
+        .Swarm => "swarm",
+        .Crew => "crew",
+        .Recall => "recall",
+        .Themes => "themes",
+        .More => "more",
+        .Finale => "finale",
+    }
+}
+
+pub fn Scene.index(s: Scene) -> u64 {
+    match s {
+        .Hero => 0,
+        .Kill => 1,
+        .Gate => 2,
+        .Swarm => 3,
+        .Crew => 4,
+        .Recall => 5,
+        .Themes => 6,
+        .More => 7,
+        .Finale => 8,
+    }
+}
+
+pub fn Scene.at(i: u64) -> Option<Scene> {
+    match i {
+        0 => .Some(.Hero),
+        1 => .Some(.Kill),
+        2 => .Some(.Gate),
+        3 => .Some(.Swarm),
+        4 => .Some(.Crew),
+        5 => .Some(.Recall),
+        6 => .Some(.Themes),
+        7 => .Some(.More),
+        8 => .Some(.Finale),
+        _ => .None,
+    }
+}
+
+pub fn Scene.from_id(id: str) -> Option<Scene> {
+    for i in 0..SCENE_COUNT {
+        if Scene.at(i) is .Some(s) && s.id() == id { return .Some(s) }
+    }
+    .None
+}

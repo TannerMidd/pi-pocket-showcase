@@ -1,0 +1,105 @@
+/// The site generator. It runs each scene's `new` and `draw` for the HTML, so the page reads well without WebAssembly.
+namespace site
+
+priv const OUT: str = "target/dist"
+priv const TITLE: str = "Pi Pocket: kill the server, keep the run"
+priv const DESCRIPTION: str =
+    "Pi Pocket runs the Pi coding agent on your own computer and saves every step. Play with it here: kill the server mid-run, and the run continues."
+
+priv fn spec(id: str, src: str, trigger: web.IslandTrigger) -> web.IslandSpec {
+    web.IslandSpec { name: id.clone(), src: src.clone(), trigger, resume: true }
+}
+
+/// The URL of an island's WebAssembly.
+priv fn wasm(mut s: web_build.Site, id: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    s.add_asset("$id.wasm", "target/islands/$id.wasm")?
+}
+
+priv fn css(geist: str, mono: str) -> str {
+    let c = kit.Css.new()
+    c.add(kit.fonts_css(geist, mono))
+    kit.base_css(mut c)
+    c.add(line.css())
+    c.add(hero.css())
+    c.add(kill.css())
+    c.add(gate.css())
+    c.add(swarm.css())
+    c.add(crew.css())
+    c.add(recall.css())
+    c.add(themes.css())
+    c.add(more.css())
+    c.add(finale.css())
+    c.finish()
+}
+
+priv fn build() -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let s = web_build.Site.new(OUT)
+    s.public_dir = "public"
+    s.runtime_file = "vendor/blood-web/js/blood-dom.min.js"
+    let gpu = s.add_asset("blood-gpu.js", "vendor/blood-web/js/blood-gpu.min.js")?
+    let geist = s.add_asset("Geist.woff2", "fonts/Geist.woff2")?
+    let mono = s.add_asset("JetBrainsMono.woff2", "fonts/JetBrainsMono.woff2")?
+    s.add_raw_file("assets/Geist-OFL.txt", "fonts/Geist-OFL.txt")?
+    s.add_raw_file("assets/JetBrainsMono-OFL.txt", "fonts/OFL.txt")?
+    let sheet = std.bytes.Bytes.new()
+    sheet.push_str(css(geist, mono))
+    let sheet_url = s.add_asset_bytes("site.css", std.bytes.Bytes.into_vec(move sheet))
+
+    let line_wasm = wasm(mut s, "line")?
+    let hero_wasm = wasm(mut s, "hero")?
+    let kill_wasm = wasm(mut s, "kill")?
+    let gate_wasm = wasm(mut s, "gate")?
+    let swarm_wasm = wasm(mut s, "swarm")?
+    let crew_wasm = wasm(mut s, "crew")?
+    let recall_wasm = wasm(mut s, "recall")?
+    let themes_wasm = wasm(mut s, "themes")?
+    let more_wasm = wasm(mut s, "more")?
+    let finale_wasm = wasm(mut s, "finale")?
+
+    let v = web.View.new<web.NoMsg>()
+    v.a("#hero") { v =>
+        v.class("skip")
+        v.text("Skip to the content")
+    }
+    v.div { v =>
+        v.id("page")
+        v.class("page")
+        v.island_of<web.NoMsg, line.State, line.Msg>(spec("line", line_wasm, .Load), line.new, line.draw)
+        v.main_el { v =>
+            v.island_of<web.NoMsg, hero.State, hero.Msg>(spec("hero", hero_wasm, .Load), hero.new, hero.draw)
+            v.island_of<web.NoMsg, kill.State, kill.Msg>(spec("kill", kill_wasm, .Visible), kill.new, kill.draw)
+            v.island_of<web.NoMsg, gate.State, gate.Msg>(spec("gate", gate_wasm, .Visible), gate.new, gate.draw)
+            v.island_of<web.NoMsg, swarm.State, swarm.Msg>(spec("swarm", swarm_wasm, .Visible), swarm.new, swarm.draw)
+            v.island_of<web.NoMsg, crew.State, crew.Msg>(spec("crew", crew_wasm, .Visible), crew.new, crew.draw)
+            v.island_of<web.NoMsg, recall.State, recall.Msg>(spec("recall", recall_wasm, .Visible), recall.new, recall.draw)
+            v.island_of<web.NoMsg, themes.State, themes.Msg>(spec("themes", themes_wasm, .Visible), themes.new, themes.draw)
+            v.island_of<web.NoMsg, more.State, more.Msg>(spec("more", more_wasm, .Visible), more.new, more.draw)
+            v.island_of<web.NoMsg, finale.State, finale.Msg>(spec("finale", finale_wasm, .Visible), finale.new, finale.draw)
+        }
+    }
+
+    let h = web.Head.new(TITLE)
+    h.description = DESCRIPTION
+    h.theme_color = kit.hex(kit.Theme.Pocket.palette().desk)
+    h.theme_init = true
+    h.view_transitions = false
+    h.favicon_svg("/icon.svg")
+    h.preload_font(geist)
+    h.stylesheet(sheet_url)
+    h.module_script(gpu)
+    s.add_page("/", web.Document.from_view(move h, v))
+    let report = s.build()?
+    std.sys.Stdio.write_out(report.format_table())?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let ok = try { build()?; true } catch {
+            e => {
+                std.sys.Stdio.eprintln("site: $e")
+                false
+            }
+        }
+        if ok { 0u8 } else { 1u8 }
+    }
+}

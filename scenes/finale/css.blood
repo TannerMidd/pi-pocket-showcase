@@ -1,0 +1,9 @@
+namespace finale
+
+pub fn css() -> str {
+    r#"
+.ln-finale-0 { left: 50%; top: 0; width: 26px; height: 8px; }
+.ln-finale-1 { left: 74%; top: 55%; width: 120px; height: 30px; }
+.ln-finale-2 { left: 50%; top: 100%; width: 26px; height: 8px; }
+"#
+}

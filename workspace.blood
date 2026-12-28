@@ -1,0 +1,5 @@
+/// Pi Pocket showcase: one engine, one scene package and one island package per scene, and the site generator.
+Workspace {
+    toolchain: "0.0.23"
+    members: ["engine/*", "scenes/*", "islands/*", "site"]
+}

@@ -1,0 +1,74 @@
+/// CSS output. Write style sheets as raw strings (`r#"..."#`); `css_min` removes comments and spare space.
+namespace kit
+
+/// Collects the page's style sheet in order: tokens, base, engine parts, then one block for each scene.
+pub struct Css {
+    priv out: std.bytes.Bytes
+}
+
+pub fn Css.new() -> Css { Css { out: std.bytes.Bytes.new() } }
+
+pub fn Css.add(mut c: Css, sheet: str) {
+    c.out.push_str(css_min(sheet))
+    c.out.push_byte('\n')
+}
+
+pub fn Css.finish(c: Css) -> str { std.text.from_utf8_lossy(c.out.view_of()) }
+
+priv fn css_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' }
+
+/// Characters that need no space on either side. `:` is not here: `a :hover` and `a:hover` differ.
+priv fn css_tight(b: u8) -> bool { b == '{' || b == '}' || b == ';' || b == ',' || b == '>' }
+
+/// Removes comments and collapses white space. Strings are kept as they are.
+pub fn css_min(css: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(css.len())
+    let n = css.len()
+    let i: u64 = 0
+    let last: u8 = '}'
+    let gap = false
+    while i < n {
+        let b = css.byte(i)
+        if b == '/' && i + 1 < n && css.byte(i + 1) == '*' {
+            i += 2
+            while i + 1 < n && !(css.byte(i) == '*' && css.byte(i + 1) == '/') { i += 1 }
+            i += 2
+            gap = true
+            continue
+        }
+        if css_space(b) {
+            gap = true
+            i += 1
+            continue
+        }
+        if gap && !css_tight(last) && !css_tight(b) && last != ':' { out.push_byte(' ') }
+        gap = false
+        if b == '"' || b == '\'' {
+            out.push_byte(b)
+            i += 1
+            while i < n && css.byte(i) != b {
+                if css.byte(i) == '\\' && i + 1 < n {
+                    out.push_byte(css.byte(i))
+                    i += 1
+                }
+                out.push_byte(css.byte(i))
+                i += 1
+            }
+            if i < n { out.push_byte(b) }
+            last = b
+            i += 1
+            continue
+        }
+        out.push_byte(b)
+        last = b
+        i += 1
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// `@font-face` rules for the two bundled families. The URLs carry the content hash of the site build.
+pub fn fonts_css(geist_url: str, mono_url: str) -> str {
+    let a = "@font-face{font-family:\"Geist\";src:url(\"$geist_url\") format(\"woff2\");font-weight:100 900;font-display:swap}"
+    let b = "@font-face{font-family:\"JetBrains Mono\";src:url(\"$mono_url\") format(\"woff2\");font-weight:100 800;font-display:swap}"
+    "$a\n$b"
+}

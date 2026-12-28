@@ -1,0 +1,9 @@
+namespace crew
+
+pub fn css() -> str {
+    r#"
+.ln-crew-0 { left: 50%; top: 0; width: 26px; height: 8px; }
+.ln-crew-1 { left: 76%; top: 55%; width: 120px; height: 30px; }
+.ln-crew-2 { left: 50%; top: 100%; width: 26px; height: 8px; }
+"#
+}

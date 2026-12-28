@@ -1,0 +1,192 @@
+/// The path of the line in page pixels: a smooth curve through the `.ln` anchors of the scenes.
+namespace line
+
+/// One `.ln` element.
+@derive(Copy, Eq, Show)
+pub struct Anchor {
+    pub scene: u32
+    pub n: u32
+    pub x: f32
+    pub y: f32
+    /// Distance between the outer strands.
+    pub spread: f32
+    /// Strength of the signal.
+    pub amp: f32
+}
+
+/// One sample of the path.
+@derive(Copy, Eq, Show)
+pub struct Pt {
+    pub x: f32
+    pub y: f32
+    /// The unit normal.
+    pub nx: f32
+    pub ny: f32
+    /// Distance along the line from its start.
+    pub s: f32
+    pub spread: f32
+    pub amp: f32
+    pub scene: u32
+    /// 0 at the first anchor of the scene, 1 at the first anchor of the next one.
+    pub u: f32
+    /// How far a wide glow can reach before it folds over itself in a bend.
+    pub room: f32
+}
+
+/// The widest glow.
+priv const ROOM: f32 = 150.0
+
+/// Distance between two samples.
+priv const STEP: f32 = 7.0
+
+/// Reads the reply of `measure_all("doc:.ln")`: `left,top,width,height,id` lines. The page's own box is the line with
+/// the id `page`; it turns viewport pixels into page pixels.
+pub fn anchors_parse(raw: str) -> Vec<Anchor> {
+    let top: f32 = 0.0
+    let left: f32 = 0.0
+    let lines = raw.split("\n")
+    for l in lines {
+        let p = l.split(",")
+        if p.len() == 5 && p[4] == "page" {
+            left = num(p[0])
+            top = num(p[1])
+        }
+    }
+    let out: Vec<Anchor> = []
+    for l in lines {
+        let p = l.split(",")
+        if p.len() != 5 { continue }
+        let id = p[4].split("-")
+        if id.len() != 3 || id[0] != "ln" { continue }
+        let .Some(scene) = kit.Scene.from_id(id[1]) else { continue }
+        // `display: none` gives a box without a width: this anchor is not for this screen size.
+        if num(p[2]) <= 0.0 { continue }
+        out.push(Anchor {
+            scene: scene.index().to_u32(),
+            n: (std.num.parse_u64(id[2]) ?? 0).to_u32(),
+            x: num(p[0]) - left,
+            y: num(p[1]) - top,
+            spread: num(p[2]),
+            amp: num(p[3]),
+        })
+    }
+    joined(out)
+}
+
+/// Where one scene ends and the next one starts, two anchors lie on almost the same point. The first one leaves, so
+/// that the line goes through without a corner.
+priv fn joined(a: Vec<Anchor>) -> Vec<Anchor> {
+    let out: Vec<Anchor> = []
+    for i in 0..a.len() {
+        if i + 1 < a.len() && a[i].scene != a[i + 1].scene {
+            let dx = a[i + 1].x - a[i].x
+            let dy = a[i + 1].y - a[i].y
+            if dx * dx + dy * dy < 160.0 * 160.0 { continue }
+        }
+        out.push(a[i])
+    }
+    out
+}
+
+priv fn num(s: str) -> f32 { (std.num.parse_f64(s) ?? 0.0).to_f32() }
+
+/// Hermite interpolation of one coordinate.
+priv fn hermite(p0: f32, m0: f32, p1: f32, m1: f32, t: f32) -> f32 {
+    let t2 = t * t
+    let t3 = t2 * t
+    (2.0 * t3 - 3.0 * t2 + 1.0) * p0 + (t3 - 2.0 * t2 + t) * m0 + (3.0 * t2 - 2.0 * t3) * p1 + (t3 - t2) * m1
+}
+
+/// The tangent at anchor `i`: the direction between its neighbours, no longer than the shorter side needs.
+priv fn tangent(a: Vec<Anchor>, i: u64, seg: f32) -> (f32, f32) {
+    let prev = if i == 0 { a[0] } else { a[i - 1] }
+    let next = if i + 1 < a.len() { a[i + 1] } else { a[i] }
+    let dx = next.x - prev.x
+    let dy = next.y - prev.y
+    let len = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 0.001)
+    (dx / len * seg, dy / len * seg)
+}
+
+/// Samples the curve about every 7 pixels.
+pub fn path_build(a: Vec<Anchor>) -> Vec<Pt> {
+    let out: Vec<Pt> = []
+    if a.len() < 2 { return out }
+    let s: f32 = 0.0
+    let lx = a[0].x
+    let ly = a[0].y
+    for i in 0..a.len() - 1 {
+        let p = a[i]
+        let q = a[i + 1]
+        let dx = q.x - p.x
+        let dy = q.y - p.y
+        let seg = std.f32.sqrt(dx * dx + dy * dy)
+        if seg < 1.0 { continue }
+        let (m0x, m0y) = tangent(a, i, seg)
+        let (m1x, m1y) = tangent(a, i + 1, seg)
+        let steps: u64 = std.f32.max(std.f32.ceil(seg * 1.15 / STEP), 2.0).to_u64()
+        // How far through its own scene this segment is.
+        let first = scene_first(a, p.scene)
+        let last = scene_last(a, p.scene)
+        let span: f32 = (last - first + 1).to_f32()
+        for k in 0..steps {
+            let t: f32 = k.to_f32() / steps.to_f32()
+            let x = hermite(p.x, m0x, q.x, m1x, t)
+            let y = hermite(p.y, m0y, q.y, m1y, t)
+            let ex = x - lx
+            let ey = y - ly
+            s += std.f32.sqrt(ex * ex + ey * ey)
+            lx = x
+            ly = y
+            let e = std.f32.smoothstep(0.0, 1.0, t)
+            let along: f32 = (i - first).to_f32() + t
+            out.push(Pt {
+                x, y, nx: 0.0, ny: 0.0, s,
+                spread: p.spread + (q.spread - p.spread) * e,
+                amp: p.amp + (q.amp - p.amp) * e,
+                scene: p.scene,
+                u: std.f32.min(along / span, 1.0),
+                room: ROOM,
+            })
+        }
+    }
+    let n = out.len()
+    for i in 0..n {
+        let b = out[if i == 0 { 0 } else { i - 1 }]
+        let c = out[if i + 1 < n { i + 1 } else { i }]
+        let dx = c.x - b.x
+        let dy = c.y - b.y
+        let len = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 0.001)
+        out[i].nx = 0.0 - dy / len
+        out[i].ny = dx / len
+    }
+    rooms(mut out)
+    out
+}
+
+/// Limits the glow to the radius of the bend, and lets it change slowly along the line.
+priv fn rooms(mut p: Vec<Pt>) {
+    let n = p.len()
+    for i in 0..n {
+        let b = p[if i < 3 { 0 } else { i - 3 }]
+        let c = p[if i + 3 < n { i + 3 } else { n - 1 }]
+        let turn = std.f32.abs(b.nx * c.ny - b.ny * c.nx)
+        let radius = (c.s - b.s) / std.f32.max(turn, 0.0001)
+        p[i].room = std.f32.clamp(radius * 0.8, 12.0, ROOM)
+    }
+    for i in 1..n { p[i].room = std.f32.min(p[i].room, p[i - 1].room + (p[i].s - p[i - 1].s) * 0.5) }
+    for k in 1..n {
+        let i = n - 1 - k
+        p[i].room = std.f32.min(p[i].room, p[i + 1].room + (p[i + 1].s - p[i].s) * 0.5)
+    }
+}
+
+priv fn scene_first(a: Vec<Anchor>, scene: u32) -> u64 {
+    for i in 0..a.len() { if a[i].scene == scene { return i } }
+    0
+}
+
+priv fn scene_last(a: Vec<Anchor>, scene: u32) -> u64 {
+    let r: u64 = 0
+    for i in 0..a.len() { if a[i].scene == scene { r = i } }
+    r
+}

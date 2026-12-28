@@ -1,0 +1,9 @@
+namespace recall
+
+pub fn css() -> str {
+    r#"
+.ln-recall-0 { left: 50%; top: 0; width: 26px; height: 8px; }
+.ln-recall-1 { left: 22%; top: 55%; width: 120px; height: 30px; }
+.ln-recall-2 { left: 50%; top: 100%; width: 26px; height: 8px; }
+"#
+}

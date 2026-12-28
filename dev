@@ -1,0 +1,72 @@
+#!/bin/sh
+# Builds, tests and serves the showcase. It only calls the Blood compiler and a static file server.
+#   ./dev build [scene...]   islands that changed (or only the named ones), then the site in target/dist
+#   ./dev check              type check and lint
+#   ./dev test [filter]      native tests
+#   ./dev serve [port]       preview on 127.0.0.1 (default port 4173)
+#   ./dev island <scene>     writes the entry points of a new scene
+#   ./dev sizes              compressed size of each asset
+set -eu
+cd "$(dirname "$0")"
+
+ISLANDS="line hero kill gate swarm crew recall themes more finale"
+
+export PATH="$HOME/.blood/bin:$PATH"
+BREW="${HOMEBREW_PREFIX:-/opt/homebrew}"
+export BLOOD_CC="${BLOOD_CC:-$BREW/opt/llvm/bin/clang}"
+export BLOOD_WASM_LD="${BLOOD_WASM_LD:-$BREW/opt/lld/bin/wasm-ld}"
+# Caches of this project only, so that other Blood work on the machine cannot disturb it.
+export BLOOD_CACHE_DIR="${SHOWCASE_CACHE:-$HOME/Library/Caches/pi-pocket-showcase}/blood"
+export BLOOD_PKG_CACHE="${SHOWCASE_CACHE:-$HOME/Library/Caches/pi-pocket-showcase}/pkgs"
+
+say() { printf '%s\n' "$*" >&2; }
+
+# One compiler at a time in this folder: two together can use up the memory.
+lock() {
+  mkdir -p target
+  until mkdir target/.lock 2>/dev/null; do
+    if [ -f target/.lock/pid ] && ! kill -0 "$(cat target/.lock/pid)" 2>/dev/null; then rm -rf target/.lock; continue; fi
+    say "waits for another ./dev"; sleep 3
+  done
+  echo $$ > target/.lock/pid
+  trap 'rm -rf target/.lock' EXIT INT TERM
+}
+
+stale() { # id
+  out="target/islands/$1.wasm"
+  [ -f "$out" ] || return 0
+  src="scenes/$1"; [ "$1" = line ] && src="engine/line"
+  [ -n "$(find engine/kit "$src" "islands/$1" package.lock -name '*.blood' ! -name '*_tests.blood' -newer "$out" -print -o -name package.lock -newer "$out" -print | head -1)" ]
+}
+
+island() { # id
+  mkdir -p target/islands
+  say "island $1"
+  /usr/bin/time -l blood build "island_$1.root" -o "target/islands/$1.tmp.wasm" --emit cdylib \
+    --target wasm32-unknown-unknown --opt z 2> "target/islands/$1.log" || { cat "target/islands/$1.log" >&2; exit 1; }
+  mv "target/islands/$1.tmp.wasm" "target/islands/$1.wasm"
+  awk '/ real /{t=$1} /maximum resident/{m=$1} END{printf "  %s s, %.0f MB\n", t, m/1048576}' "target/islands/$1.log" >&2
+}
+
+build() {
+  lock
+  if [ $# -gt 0 ]; then for id in "$@"; do island "$id"; done
+  else for id in $ISLANDS; do if stale "$id"; then island "$id"; fi; done; fi
+  rm -rf target/dist
+  blood build site.main -o target/site-gen --dev
+  ./target/site-gen
+}
+
+case "${1:-}" in
+  build) shift; build "$@" ;;
+  check) lock; blood check; blood lint ;;
+  test) shift; lock; blood test "$@" ;;
+  serve) exec python3 -m http.server "${2:-4173}" --bind 127.0.0.1 --directory target/dist ;;
+  island) mkdir -p "islands/$2"; for f in package main; do sed "s/finale/$2/g" "islands/finale/$f.blood" > "islands/$2/$f.blood"; done ;;
+  sizes)
+    for f in target/dist/index.html target/dist/assets/*; do
+      printf '%8d  %8d gz  %8d br  %s\n' "$(wc -c < "$f")" "$(gzip -9c "$f" | wc -c)" \
+        "$(command -v brotli >/dev/null && brotli -c "$f" | wc -c || echo 0)" "${f#target/dist/}"
+    done ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
+esac

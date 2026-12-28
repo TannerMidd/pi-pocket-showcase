@@ -1,0 +1,357 @@
+/// The simulated run, without any drawing. It follows Pi Pocket's real rules (`docs/features.md`, "Durable runs"):
+/// each step is recorded before it starts and committed when it ends. After a crash, a model request is sent again, a
+/// tool that is safe to replay runs again, and any other tool call is closed as interrupted and never started twice.
+namespace kill
+
+@derive(Copy, Eq, Show)
+pub enum Step {
+    AskRead
+    Read
+    AskEdit
+    Edit
+    AskTest
+    Test
+    AskTimer
+    Timer
+    Answer
+    /// Pi hears that a call was cut off, and decides what to do.
+    TellRead
+    TellEdit
+    TellTest
+    /// Pi looks at the file before it edits again.
+    Recheck
+    AskEditAgain
+}
+
+priv const STEP_COUNT: u64 = 14
+
+pub fn Step.at(i: u64) -> Option<Step> {
+    match i {
+        0 => .Some(.AskRead),
+        1 => .Some(.Read),
+        2 => .Some(.AskEdit),
+        3 => .Some(.Edit),
+        4 => .Some(.AskTest),
+        5 => .Some(.Test),
+        6 => .Some(.AskTimer),
+        7 => .Some(.Timer),
+        8 => .Some(.Answer),
+        9 => .Some(.TellRead),
+        10 => .Some(.TellEdit),
+        11 => .Some(.TellTest),
+        12 => .Some(.Recheck),
+        13 => .Some(.AskEditAgain),
+        _ => .None,
+    }
+}
+
+/// One letter for the saved run.
+pub fn Step.code(s: Step) -> u8 {
+    for i in 0..STEP_COUNT {
+        if Step.at(i) is .Some(t) && t == s { return 'a' + i.to_u8() }
+    }
+    '?'
+}
+
+pub fn Step.from_code(c: u8) -> Option<Step> { if c < 'a' { .None } else { Step.at((c - 'a').to_u64()) } }
+
+/// What a crash does to a step that has not ended.
+@derive(Copy, Eq, Show)
+pub enum Replay {
+    /// A model request: nothing happened outside the server, so it is sent again.
+    Resend
+    /// The tool says that a second run changes nothing.
+    Safe
+    /// It never runs again by itself. The model is told.
+    Unsafe
+}
+
+pub fn Step.replay(s: Step) -> Replay {
+    match s {
+        .Read => .Unsafe,
+        .Edit => .Unsafe,
+        .Test => .Unsafe,
+        .Recheck => .Unsafe,
+        .Timer => .Safe,
+        _ => .Resend,
+    }
+}
+
+/// The name in the ledger: the tool, or `model`.
+pub fn Step.tool(s: Step) -> str {
+    match s {
+        .Read => "read",
+        .Recheck => "read",
+        .Edit => "edit",
+        .Test => "bash",
+        .Timer => "schedule",
+        _ => "model",
+    }
+}
+
+pub fn Step.arg(s: Step) -> str {
+    match s {
+        .AskRead => "takes your message",
+        .Read => "src/shipping.js",
+        .AskEdit => "finds the cause",
+        .Edit => "src/shipping.js",
+        .AskTest => "wants proof",
+        .Test => "node --test",
+        .AskTimer => "plans a check",
+        .Timer => "in 1h",
+        .Answer => "answers you",
+        .TellRead => "is told of the cut",
+        .TellEdit => "is told of the cut",
+        .TellTest => "is told of the cut",
+        .Recheck => "src/shipping.js",
+        .AskEditAgain => "file is unchanged",
+    }
+}
+
+/// What the ledger keeps when the step ends.
+pub fn Step.result(s: Step) -> str {
+    match s {
+        .Read => "3 lines",
+        .Recheck => "3 lines",
+        .Edit => "+1 -1",
+        .Test => "3 passed",
+        .Timer => "set",
+        .Answer => "done",
+        _ => "saved",
+    }
+}
+
+/// How long the step takes, in milliseconds. Tools take long enough to aim at.
+pub fn Step.length(s: Step) -> f32 {
+    match s {
+        .Read => 1700.0,
+        .Recheck => 1500.0,
+        .Edit => 2400.0,
+        .Test => 5200.0,
+        .Timer => 4200.0,
+        _ => 2100.0,
+    }
+}
+
+/// What the process holds in memory while the step runs. It appears bit by bit, and a crash loses it.
+pub fn Step.live(s: Step) -> str {
+    match s {
+        .AskRead => "I’ll read the shipping rule first.",
+        .Read => "export function shipsFree(cents) {\n  return cents > 5000;\n}",
+        .AskEdit => "The cart excludes the cutoff. I’ll change > to >=.",
+        .Edit => "@@ src/shipping.js\n-  return cents > 5000;\n+  return cents >= 5000;",
+        .AskTest => "Now the tests.",
+        .Test => "ok 1  ships free over the cutoff\nok 2  ships free at the cutoff\nok 3  charges under the cutoff",
+        .AskTimer => "All 3 tests pass. I’ll look at the real orders in an hour.",
+        .Timer => "{ \"action\": \"add\",\n  \"when\": \"in 1h\",\n  \"message\": \"Check the $$50 orders\" }",
+        .Answer => "Fixed. An order of exactly $$50 now ships free, and I’ll check the orders in an hour.",
+        .TellRead => "The restart cut off my read. I’ll read the file with a new call.",
+        .TellEdit => "The restart cut off my edit. I’ll look at the file before I touch it again.",
+        .TellTest => "The restart cut off the test run. Tests can run again, so I’ll start a new one.",
+        .Recheck => "export function shipsFree(cents) {\n  return cents > 5000;\n}",
+        .AskEditAgain => "The file is unchanged. I’ll make the edit now.",
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum RowState {
+    /// Recorded and started, not ended.
+    Open
+    Saved
+    /// Cut off by a restart and closed.
+    Cut
+}
+
+/// One row of the ledger.
+@derive(Copy, Eq, Show)
+pub struct Row {
+    pub step: Step
+    pub state: RowState
+    /// How many times it was started.
+    pub starts: u32
+}
+
+@derive(Copy, Eq, Show)
+pub enum Phase {
+    Running
+    /// The process is gone.
+    Down
+    /// A new process reads the ledger.
+    Booting
+    Done
+}
+
+/// What the last restart did.
+@derive(Copy, Eq, Show)
+pub enum Verdict {
+    None
+    Resent(Step)
+    Replayed(Step)
+    Told(Step)
+    NothingOpen
+}
+
+pub struct Run {
+    /// On disk: survives a crash.
+    pub rows: Vec<Row>
+    pub todo: Vec<Step>
+    pub kills: u32
+    /// In memory: lost in a crash.
+    pub at: f32
+    pub phase: Phase
+    pub verdict: Verdict
+    /// This start came from a reload of the page.
+    pub reloaded: bool
+}
+
+pub fn Run.new() -> Run {
+    let r = Run {
+        rows: [],
+        todo: [.Read, .AskEdit, .Edit, .AskTest, .Test, .AskTimer, .Timer, .Answer],
+        kills: 0, at: 0.0, phase: .Running, verdict: .None, reloaded: false,
+    }
+    r.rows.push(Row { step: .AskRead, state: .Open, starts: 1 })
+    r
+}
+
+/// The step that runs now.
+pub fn Run.open(r: Run) -> Option<Step> {
+    let n = r.rows.len()
+    if n > 0 && r.rows[n - 1].state == .Open { .Some(r.rows[n - 1].step) } else { .None }
+}
+
+/// 0 to 1 through the step that runs now.
+pub fn Run.progress(r: Run) -> f32 {
+    let .Some(s) = r.open() else { return 0.0 }
+    std.f32.clamp(r.at / s.length(), 0.0, 1.0)
+}
+
+/// 0 to 1 through the whole run: where the line is alive.
+pub fn Run.along(r: Run) -> f32 {
+    let left: f32 = r.todo.len().to_f32()
+    std.f32.clamp((9.0 - left - 1.0 + r.progress()) / 9.0, 0.0, 1.0)
+}
+
+/// Lets `ms` pass. True when a commit happened.
+pub fn Run.step(mut r: Run, ms: f32) -> bool {
+    if r.phase != .Running { return false }
+    let .Some(s) = r.open() else { return false }
+    r.at += ms
+    if r.at < s.length() { return false }
+    r.at = 0.0
+    let n = r.rows.len()
+    r.rows[n - 1].state = .Saved
+    r.begin_next()
+    true
+}
+
+/// Records the next step, in the same commit as the end of the last one.
+priv fn Run.begin_next(mut r: Run) {
+    if r.todo.is_empty() {
+        r.phase = .Done
+        return
+    }
+    let next = r.todo[0]
+    let _ = r.todo.remove(0) ?? return
+    r.rows.push(Row { step: next, state: .Open, starts: 1 })
+}
+
+pub fn Run.kill(mut r: Run) {
+    if r.phase == .Down || r.phase == .Booting { return }
+    r.kills += 1
+    r.crash()
+}
+
+/// The process ends: memory is gone, the rows stay as they are.
+pub fn Run.crash(mut r: Run) {
+    r.phase = .Down
+    r.at = 0.0
+    r.reloaded = false
+    r.verdict = .None
+}
+
+pub fn Run.boot(mut r: Run) { r.phase = .Booting }
+
+/// The new process has read the ledger and goes on.
+pub fn Run.resume(mut r: Run) {
+    let .Some(s) = r.open() else {
+        r.verdict = .NothingOpen
+        r.phase = .Done
+        return
+    }
+    r.phase = .Running
+    let n = r.rows.len() - 1
+    match s.replay() {
+        .Resend => {
+            r.rows[n].starts += 1
+            r.verdict = .Resent(s)
+        }
+        .Safe => {
+            r.rows[n].starts += 1
+            r.verdict = .Replayed(s)
+        }
+        .Unsafe => {
+            r.rows[n].state = .Cut
+            r.verdict = .Told(s)
+            let detour: Vec<Step> = match s {
+                .Edit => [.TellEdit, .Recheck, .AskEditAgain, .Edit],
+                .Test => [.TellTest, .Test],
+                _ => [.TellRead, s],
+            }
+            for i in 0..detour.len() { r.todo.insert(i, detour[i]) ?? return }
+            r.begin_next()
+        }
+    }
+}
+
+// ── The saved run ───────────────────────────────────────────────────────────
+
+/// The most rows that are saved and shown. Older ones have no effect on the run.
+priv const KEEP: u64 = 40
+
+/// `1|kills|rows|todo`. A row is its step, its state (`o`, `s`, `c`) and its starts.
+pub fn Run.encode(r: Run) -> str {
+    let out = std.bytes.Bytes.new()
+    let k = r.kills
+    out.push_str("1|$k|")
+    let from = if r.rows.len() > KEEP { r.rows.len() - KEEP } else { 0 }
+    for i in from..r.rows.len() {
+        let w = r.rows[i]
+        out.push_byte(w.step.code())
+        out.push_byte(match w.state { .Open => 'o', .Saved => 's', .Cut => 'c' })
+        let n = w.starts
+        out.push_str("$n,")
+    }
+    out.push_byte('|')
+    for s in r.todo { out.push_byte(s.code()) }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// Reads a saved run, as a new process does after a crash. `.None` if it is not one of ours.
+pub fn Run.decode(raw: str) -> Option<Run> {
+    let p = raw.split("|")
+    if p.len() != 4 || p[0] != "1" { return .None }
+    let r = Run.new()
+    r.kills = (std.num.parse_u64(p[1]) ?? return .None).to_u32()
+    r.rows.clear()
+    r.todo.clear()
+    for part in p[2].split(",") {
+        if part.is_empty() { continue }
+        if part.len() < 3 { return .None }
+        let .Some(step) = Step.from_code(part.byte(0)) else { return .None }
+        let c = part.byte(1)
+        let state: RowState = if c == 'o' { .Open } else if c == 's' { .Saved } else if c == 'c' { .Cut } else { return .None }
+        let n: view str = part[2..part.len()]
+        r.rows.push(Row { step, state, starts: (std.num.parse_u64(n) ?? return .None).to_u32() })
+    }
+    for i in 0..p[3].len() {
+        let .Some(step) = Step.from_code(p[3].byte(i)) else { return .None }
+        r.todo.push(step)
+    }
+    if r.rows.is_empty() { return .None }
+    if r.open() is .None {
+        if !r.todo.is_empty() { return .None }
+        r.phase = .Done
+    }
+    .Some(move r)
+}

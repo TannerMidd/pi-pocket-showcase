@@ -1,0 +1,485 @@
+/// The island that draws the line. It listens to the bus; scenes never talk to it directly.
+namespace line
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Never
+}
+
+priv const CANVAS: str = "#line-gl"
+priv const REQ_FRAME: u32 = 1
+priv const REQ_MEASURE: u32 = 2
+priv const REQ_PAGE: u32 = 3
+priv const REQ_REDUCED: u32 = 4
+priv const REQ_HIDDEN: u32 = 5
+priv const REQ_FONTS: u32 = 6
+priv const REQ_WIPE: u32 = 7
+priv const REQ_WIPE_END: u32 = 8
+priv const REQ_SETTLE: u32 = 9
+
+priv const PROG: u32 = 1
+priv const VBO: u32 = 1
+/// The canvas is higher than the window by this part of the window, above and below.
+priv const MARGIN: f32 = 0.3
+/// Samples that the vertex buffer holds.
+priv const MAX_SAMPLES: u64 = 1400
+
+pub struct State {
+    pub w: f32
+    pub h: f32
+    pub dpr: f32
+    pub scroll: f32
+    /// Top of the canvas in page pixels.
+    pub top: f32
+    pub time: f32
+    pub rush: f32
+    pub anchors: Vec<Anchor>
+    pub path: Vec<Pt>
+    pub fx: Vec<SceneFx>
+    pub packets: Vec<Packet>
+    pub front: Front
+    pub ptr_x: f32
+    pub ptr_y: f32
+    pub ptr: f32
+    pub ptr_to: f32
+    pub pluck_x: f32
+    pub pluck_y: f32
+    pub pluck_t: f32
+    pub pluck: f32
+    pub theme: kit.Theme
+    pub from: kit.Theme
+    /// 0 to 1: from the old colors to the new ones.
+    pub blend: f32
+    pub reduced: bool
+    pub hidden: bool
+    pub ready: bool
+    pub asked: bool
+    pub measuring: bool
+    /// Something changed since the last drawing. Only reduced motion waits for it.
+    pub dirty: bool
+    pub seed: u32
+}
+
+pub fn new(_init: str) -> State {
+    let fx: Vec<SceneFx> = []
+    for _ in 0..kit.SCENE_COUNT { fx.push(SceneFx.new()) }
+    State {
+        w: 0.0, h: 0.0, dpr: 1.0, scroll: 0.0, top: 0.0, time: 0.0, rush: 0.0,
+        anchors: [], path: [], fx: move fx, packets: [], front: Front.new(),
+        ptr_x: 0.0, ptr_y: 0.0, ptr: 0.0, ptr_to: 0.0, pluck_x: 0.0, pluck_y: 0.0, pluck_t: 9.0, pluck: 0.0,
+        theme: .Pocket, from: .Pocket, blend: 1.0,
+        reduced: false, hidden: false, ready: false, asked: false, measuring: false, dirty: true, seed: 7,
+    }
+}
+
+pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
+    cmds.match_media(REQ_REDUCED, "(prefers-reduced-motion: reduce)")
+    cmds.subscribe(REQ_HIDDEN, "visibility")
+    cmds.observe_resize(REQ_PAGE, "#page")
+    cmds.fonts_ready(REQ_FONTS)
+    cmds.storage_get(REQ_SETTLE + 1, "bw-theme")
+    measure(mut s, mut cmds)
+    ask(mut s, mut cmds)
+}
+
+pub fn on(mut _s: State, move msg: Msg, _ev: web.Event, mut _cmds: web.Cmds<Msg>) -> bool {
+    match msg { .Never => false }
+}
+
+priv fn ask(mut s: State, mut cmds: web.Cmds<Msg>) {
+    if !s.asked && !s.hidden {
+        s.asked = true
+        cmds.raf(REQ_FRAME)
+    }
+}
+
+priv fn measure(mut s: State, mut cmds: web.Cmds<Msg>) {
+    if !s.measuring {
+        s.measuring = true
+        cmds.measure_all(REQ_MEASURE, "doc:#page, .ln")
+    }
+}
+
+pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    if kit.Bus.of(ev) is .Some(b) {
+        on_bus(mut s, b, mut cmds)
+        s.dirty = true
+        ask(mut s, mut cmds)
+        return false
+    }
+    match ev {
+        .Frame(_, fe) => {
+            s.asked = false
+            frame(mut s, fe, mut cmds)
+            ask(mut s, mut cmds)
+        }
+        .MeasureAll(_, raw) => {
+            s.measuring = false
+            s.anchors = anchors_parse(raw)
+            s.path = path_build(s.anchors)
+            s.dirty = true
+        }
+        .Resize(_, _) => measure(mut s, mut cmds),
+        .FontsReady(_) => measure(mut s, mut cmds),
+        .Media(_, on) => {
+            s.reduced = on
+            s.dirty = true
+        }
+        .Visibility(visible) => {
+            s.hidden = !visible
+            ask(mut s, mut cmds)
+        }
+        .Storage(id, value) => {
+            if id == REQ_SETTLE + 1 && kit.Theme.from_id(value) is .Some(t) {
+                s.theme = t
+                s.from = t
+                s.dirty = true
+                // Tell the scenes, without a circle.
+                kit.theme_set(mut cmds, t, -1.0, -1.0)
+            }
+        }
+        .GpuContextLost(_, lost) => {
+            s.ready = false
+            s.dirty = !lost
+        }
+        .Timeout(id) => wipe_step(mut s, id, mut cmds),
+        _ => {}
+    }
+    false
+}
+
+// ── Bus ─────────────────────────────────────────────────────────────────────
+
+/// Distance along the line to the middle of a scene.
+priv fn scene_s(s: State, scene: kit.Scene, at: f32) -> f32 {
+    let i = scene.index().to_u32()
+    let r: f32 = 0.0
+    for p in s.path {
+        if p.scene == i {
+            r = p.s
+            if p.u >= at { return r }
+        }
+    }
+    r
+}
+
+priv fn on_bus(mut s: State, b: kit.Bus, mut cmds: web.Cmds<Msg>) {
+    match b {
+        .Line { scene, state } => {
+            let i = scene.index()
+            s.fx[i].target = state
+            measure(mut s, mut cmds)
+        }
+        .Pulse(scene) => {
+            if !s.reduced {
+                let from = scene_s(s, scene, 0.0)
+                let end = scene_s(s, scene, 0.98) + 500.0
+                add_packet(mut s, Packet { s: from, speed: 1500.0, power: 0.5, strand: 4.0, wide: 1.0, end })
+            }
+        }
+        .Server { up, scene } => {
+            if up != s.front.up {
+                s.front = Front { up, from: scene_s(s, scene, 0.5), r: 0.0 }
+                if s.reduced { s.front.r = 60000.0 }
+                if !up { s.packets.clear() }
+                // `[data-server="down"]` turns every device mock-up off.
+                cmds.set_doc_attr("data-server", if up { "up" } else { "down" })
+            }
+        }
+        .Pointer { x, y, down } => {
+            s.ptr_x = x
+            s.ptr_y = y
+            s.ptr_to = 1.0
+            if down && !s.reduced {
+                s.pluck_x = x
+                s.pluck_y = y + s.scroll
+                s.pluck_t = 0.0
+                s.pluck = 1.0
+            }
+        }
+        .Theme { theme, x, y } => {
+            if theme != s.theme {
+                s.from = s.theme
+                s.theme = theme
+                s.blend = 0.0
+                if x < 0.0 || s.reduced { apply_theme(theme, mut cmds) } else { wipe(s, x, y, mut cmds) }
+            }
+        }
+    }
+}
+
+priv fn add_packet(mut s: State, p: Packet) {
+    if s.packets.len() >= PACKETS { let _ = s.packets.swap_remove(0) ?? return }
+    s.packets.push(p)
+}
+
+// ── Theme circle ────────────────────────────────────────────────────────────
+
+/// How long the circle grows, in milliseconds.
+priv const WIPE_MS: u32 = 520
+
+priv fn apply_theme(t: kit.Theme, mut cmds: web.Cmds<Msg>) {
+    cmds.set_doc_attr("data-theme", t.id())
+    cmds.storage_set("bw-theme", t.id())
+}
+
+/// The new page color grows from the tap; then the page takes the new theme under it and it fades.
+priv fn wipe(s: State, x: f32, y: f32, mut cmds: web.Cmds<Msg>) {
+    let id = s.theme.id()
+    let px = x.to_i32()
+    let py = y.to_i32()
+    let dx = std.f32.max(x, s.w - x)
+    let dy = std.f32.max(y, s.h - y)
+    let r = std.f32.ceil(std.f32.sqrt(dx * dx + dy * dy) + 40.0).to_i32()
+    cmds.set_attr_sel("#wipe", "class", "wipe")
+    cmds.set_attr_sel("#wipe", "data-theme", id)
+    cmds.set_style_sel("#wipe", "--x", "${px}px")
+    cmds.set_style_sel("#wipe", "--y", "${py}px")
+    cmds.set_style_sel("#wipe", "--r", "${r}px")
+    cmds.timeout(REQ_WIPE, 30)
+}
+
+priv fn wipe_step(mut s: State, id: u32, mut cmds: web.Cmds<Msg>) {
+    if id == REQ_WIPE {
+        cmds.set_attr_sel("#wipe", "class", "wipe wipe-grow")
+        cmds.timeout(REQ_WIPE_END, WIPE_MS)
+    }
+    if id == REQ_WIPE_END {
+        apply_theme(s.theme, mut cmds)
+        cmds.set_attr_sel("#wipe", "class", "wipe wipe-grow wipe-end")
+    }
+    s.dirty = true
+}
+
+// ── Simulation ──────────────────────────────────────────────────────────────
+
+priv fn rand(mut s: State) -> f32 {
+    s.seed = s.seed.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
+    (s.seed >> 8u32).to_f32() / 16777216.0
+}
+
+priv fn frame(mut s: State, fe: web.FrameEvent, mut cmds: web.Cmds<Msg>) {
+    let dt = std.f32.clamp(fe.dt_ms.to_f32(), 0.0, 50.0)
+    let w = fe.vw.to_f32()
+    let h = fe.vh.to_f32()
+    let y = fe.scroll_y.to_f32()
+    let sized = w != s.w || std.f32.abs(h - s.h) > 120.0 || s.h == 0.0
+    let moved = y - s.scroll
+    s.scroll = y
+    if sized {
+        s.w = w
+        s.h = h
+        measure(mut s, mut cmds)
+    }
+    s.dpr = std.f32.clamp(fe.dpr.to_f32(), 1.0, 1.75)
+
+    if !s.reduced {
+        let hurry = std.f32.min(std.f32.abs(moved) / std.f32.max(dt, 8.0) * 0.5, 1.0)
+        s.rush = ease(s.rush, hurry, dt, if hurry > s.rush { 90.0 } else { 600.0 })
+        s.time += dt / 1000.0 * (1.0 + s.rush * 0.8)
+        s.ptr = ease(s.ptr, s.ptr_to, dt, 200.0)
+        s.ptr_to = ease(s.ptr_to, 0.0, dt, 1600.0)
+        s.pluck_t += dt / 1000.0
+        s.pluck = std.f32.exp(0.0 - s.pluck_t * 3.2)
+        packets_step(mut s, dt)
+    }
+    let easing = s.front.moving() || s.blend < 1.0
+    let ms: f32 = if s.reduced { 5000.0 } else { dt }
+    for f in mut s.fx {
+        let was = f
+        f.step(ms)
+        if f != was { easing = true }
+    }
+    s.front.step(dt)
+    s.blend = std.f32.min(s.blend + dt / 420.0, 1.0)
+
+    // Keep the canvas around the window. It is part of the page, so scrolling never shakes the line.
+    let pad = h * MARGIN
+    let away = y - pad - s.top
+    if sized || std.f32.abs(away) > pad * 0.5 {
+        s.top = std.f32.floor(y - pad)
+        let t = s.top.to_i32()
+        cmds.set_style_sel(CANVAS, "transform", "translate3d(0,${t}px,0)")
+        s.dirty = true
+    }
+    if s.reduced && !s.dirty && !easing && !sized { return }
+    s.dirty = false
+    paint(mut s, sized, mut cmds)
+}
+
+priv fn packets_step(mut s: State, dt: f32) {
+    for p in mut s.packets { p.s += p.speed * dt / 1000.0 }
+    s.packets.retain({ p => p.s < p.end + 400.0 })
+    if !s.front.up { return }
+    for i in 0..s.fx.len() {
+        if s.fx[i].work < 0.5 { continue }
+        s.fx[i].next -= dt
+        if s.fx[i].next > 0.0 { continue }
+        let r = rand(mut s)
+        s.fx[i].next = 260.0 + 700.0 * r
+        let .Some(scene) = kit.Scene.at(i) else { continue }
+        let from = scene_s(s, scene, 0.0)
+        let to = scene_s(s, scene, if s.fx[i].cut_on > 0.5 { s.fx[i].cut } else { 1.0 })
+        // Only where someone can see it.
+        if !near_window(s, i.to_u32()) { continue }
+        let strand = std.f32.floor(rand(mut s) * 9.0)
+        let speed = 420.0 + 520.0 * rand(mut s)
+        add_packet(mut s, Packet { s: from, speed, power: 0.75, strand, wide: 0.0, end: to })
+    }
+}
+
+priv fn near_window(s: State, scene: u32) -> bool {
+    let lo: f32 = 1000000.0
+    let hi: f32 = -1000000.0
+    for a in s.anchors {
+        if a.scene == scene {
+            lo = std.f32.min(lo, a.y)
+            hi = std.f32.max(hi, a.y)
+        }
+    }
+    hi > s.scroll - 300.0 && lo < s.scroll + s.h + 300.0
+}
+
+// ── Drawing ─────────────────────────────────────────────────────────────────
+
+priv fn put(mut b: std.bytes.Bytes, x: f32) { b.push_u32_le(std.f32.to_bits(x)) }
+
+priv fn color(mut g: web.GpuBuf, name: str, c: u32) {
+    let (r, gr, b) = kit.rgb(c)
+    g.uniform_3f(name, r, gr, b)
+}
+
+priv fn paint(mut s: State, sized: bool, mut cmds: web.Cmds<Msg>) {
+    let ch = std.f32.ceil(s.h * (1.0 + 2.0 * MARGIN))
+    let g = web.GpuBuf.new()
+    let stride = VERTEX_FLOATS * 4
+    if !s.ready {
+        s.ready = true
+        g.create_program(PROG, VERT, FRAG)
+        let zero = std.bytes.Bytes.with_capacity(MAX_SAMPLES * 2 * stride.to_u64())
+        for _ in 0..MAX_SAMPLES * 2 * VERTEX_FLOATS.to_u64() { zero.push_u32_le(0) }
+        g.create_buffer(VBO, zero.view_of(), true)
+        g.bind_attrib(VBO, 0, 2, stride, 0)
+        g.bind_attrib(VBO, 1, 2, stride, 8)
+        g.bind_attrib(VBO, 2, 4, stride, 16)
+        g.bind_attrib(VBO, 3, 4, stride, 32)
+        g.bind_attrib(VBO, 4, 3, stride, 48)
+        g.set_blend(web.GPU_BLEND_PREMUL)
+    }
+    if sized {
+        let hpx = ch.to_i32()
+        cmds.set_style_sel(CANVAS, "height", "${hpx}px")
+    }
+    g.resize(s.w, ch, s.dpr)
+    g.clear_color(0.0, 0.0, 0.0, 0.0)
+
+    // The part of the path that the canvas shows.
+    let lo = s.top - 160.0
+    let hi = s.top + ch + 160.0
+    let first = s.path.len()
+    let last: u64 = 0
+    for i in 0..s.path.len() {
+        let y = s.path[i].y
+        if y > lo && y < hi {
+            if i < first { first = i }
+            last = i
+        }
+    }
+    if first < last {
+        let count = std.num.min(last - first + 1, MAX_SAMPLES)
+        let buf = std.bytes.Bytes.with_capacity(count * 2 * stride.to_u64())
+        for i in first..first + count {
+            let p = s.path[i]
+            let f = s.fx[p.scene.to_u64()]
+            // The end of a scene takes the state of the next one, so that nothing jumps where they meet.
+            let next = if p.scene + 1 < kit.SCENE_COUNT.to_u32() { s.fx[p.scene.to_u64() + 1] } else { f }
+            let k = std.f32.smoothstep(0.86, 1.0, p.u)
+            let (server, flash) = s.front.at(p.s)
+            let alive = (f.alive_at(p.u) * (1.0 - k) + next.alive * k) * server
+            let work = f.work + (next.work - f.work) * k
+            // Branches open after the first anchor and close before the last one.
+            let open = std.f32.smoothstep(0.02, 0.3, p.u) * (1.0 - std.f32.smoothstep(0.72, 0.98, p.u))
+            let wait = f.wait * std.f32.smoothstep(0.0, 0.12, p.u) * (1.0 - std.f32.smoothstep(0.98, 1.0, p.u))
+            for side in 0..2 {
+                put(mut buf, p.x)
+                put(mut buf, p.y)
+                put(mut buf, p.nx)
+                put(mut buf, p.ny)
+                put(mut buf, p.s)
+                put(mut buf, p.spread)
+                put(mut buf, p.amp)
+                put(mut buf, if side == 0 { -1.0 } else { 1.0 })
+                put(mut buf, alive)
+                put(mut buf, work)
+                put(mut buf, wait)
+                put(mut buf, f.fork * open)
+                put(mut buf, f.branches)
+                put(mut buf, flash)
+                put(mut buf, p.room)
+            }
+        }
+        g.update_buffer(VBO, 0, buf.view_of())
+        g.use_program(PROG)
+        uniforms(s, ch, mut g)
+        g.draw_arrays_instanced(web.GPU_TRIANGLE_STRIP, 0, (count * 2).to_u32(), STRANDS + 1)
+    }
+    cmds.gpu_owned(CANVAS, g.to_vec())
+}
+
+priv fn uniforms(s: State, ch: f32, mut g: web.GpuBuf) {
+    let a = s.from.palette()
+    let b = s.theme.palette()
+    let k = s.blend
+    g.uniform_4f("u_view", 0.0, s.top, s.w, ch)
+    g.uniform_1f("u_time", s.time)
+    g.uniform_1f("u_rush", s.rush)
+    g.uniform_4f("u_ptr", s.ptr_x, s.ptr_y + s.scroll, s.ptr, 0.0)
+    g.uniform_4f("u_pluck", s.pluck_x, s.pluck_y, s.pluck_t, s.pluck)
+    color(mut g, "u_accent", kit.mix(a.accent, b.accent, k))
+    color(mut g, "u_warn", kit.mix(a.warn, b.warn, k))
+    color(mut g, "u_err", kit.mix(a.err, b.err, k))
+    color(mut g, "u_dead", kit.mix(a.muted, b.muted, k))
+    // The head of a packet: almost white on dark themes, the strongest ink on light ones.
+    let hot = if b.light { kit.mix(b.accent, b.bright, 0.35) } else { kit.mix(b.accent, 0xffffff, 0.72) }
+    color(mut g, "u_hot", hot)
+    let la: f32 = if a.light { 1.0 } else { 0.0 }
+    let lb: f32 = if b.light { 1.0 } else { 0.0 }
+    g.uniform_1f("u_light", la + (lb - la) * k)
+    let pk: Vec<f32> = []
+    for i in 0..PACKETS {
+        if i < s.packets.len() {
+            let p = s.packets[i]
+            let fade = 1.0 - std.f32.smoothstep(p.end, p.end + 400.0, p.s)
+            pk.push(p.s)
+            pk.push(p.power * fade)
+            pk.push(p.strand)
+            pk.push(p.wide)
+        } else {
+            for _ in 0..4 { pk.push(0.0) }
+        }
+    }
+    g.uniform_4fv("u_pk", pk.view_of())
+}
+
+pub fn draw(_s: State, mut v: web.View<Msg>) {
+    v.el("canvas") { v =>
+        v.id("line-gl")
+        v.class("line-gl")
+        v.aria_hidden()
+    }
+    v.div { v =>
+        v.id("wipe")
+        v.class("wipe")
+        v.aria_hidden()
+    }
+}
+
+pub fn css() -> str {
+    r#"
+.line-gl { position: absolute; left: 0; top: 0; width: 100%; height: 160vh; pointer-events: none; will-change: transform; }
+/* The circle that brings a new theme. It has the new theme's own variables. */
+.wipe { position: fixed; inset: 0; z-index: 10; pointer-events: none; background: var(--desk); visibility: hidden; clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); }
+.wipe-grow { visibility: visible; clip-path: circle(var(--r, 100vmax) at var(--x, 50%) var(--y, 50%)); transition: clip-path .5s cubic-bezier(.5, 0, .2, 1); }
+.wipe-end { opacity: 0; visibility: hidden; transition: opacity .38s ease-out, visibility 0s .38s; }
+"#
+}

@@ -1,0 +1,101 @@
+/// The hero: the session, two message boxes, and what the line shows of it.
+namespace hero
+
+@derive(Copy, Eq, Show)
+pub enum Device {
+    Desktop
+    Phone
+}
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Typed(Device)
+    Sent(Device)
+    AskTests
+    AskWhy
+    Move
+    Down
+}
+
+pub struct State {
+    pub tick: kit.Ticker
+    pub session: Session
+    pub desktop: str
+    pub phone: str
+    /// What the line was told last.
+    pub busy: bool
+}
+
+pub fn new(_init: str) -> State {
+    State { tick: kit.Ticker.new(), session: Session.new(), desktop: "", phone: "", busy: false }
+}
+
+pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
+    s.tick.start(mut cmds, "#hero")
+    tell(mut s, mut cmds)
+}
+
+priv fn tell(mut s: State, mut cmds: web.Cmds<Msg>) {
+    let busy = s.session.busy()
+    if busy != s.busy {
+        s.busy = busy
+        kit.line_set(mut cmds, .Hero, if busy { .Working } else { .Idle })
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .Typed(d) => match d {
+            .Desktop => s.desktop = ev.value.clone(),
+            .Phone => s.phone = ev.value.clone(),
+        },
+        .Sent(d) => {
+            let text = match d { .Desktop => s.desktop.clone(), .Phone => s.phone.clone() }
+            if text.trim().is_empty() { return false }
+            match d {
+                .Desktop => s.desktop = "",
+                .Phone => s.phone = "",
+            }
+            send(mut s, text, mut cmds)
+        }
+        .AskTests => send(mut s, ASK_TESTS, mut cmds),
+        .AskWhy => send(mut s, ASK_WHY, mut cmds),
+        .Move => {
+            kit.pointer_send(mut cmds, ev, false)
+            return false
+        }
+        .Down => {
+            kit.pointer_send(mut cmds, ev, true)
+            return false
+        }
+    }
+    true
+}
+
+priv fn send(mut s: State, text: str, mut cmds: web.Cmds<Msg>) {
+    if !s.session.up { return }
+    s.session.send(text)
+    kit.line_pulse(mut cmds, .Hero)
+    tell(mut s, mut cmds)
+}
+
+pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    match s.tick.on_host(ev, mut cmds) {
+        .Frame(dt) => {
+            let ms = s.tick.every(dt, 50.0)
+            if ms == 0.0 || !s.session.busy() || !s.session.up { return false }
+            if s.session.step(ms) {
+                kit.line_pulse(mut cmds, .Hero)
+                tell(mut s, mut cmds)
+            }
+            return true
+        }
+        .View => return false,
+        .Other => {}
+    }
+    if kit.Bus.of(ev) is .Some(b) && b is .Server { up, .. } {
+        s.session.server(up)
+        return true
+    }
+    false
+}

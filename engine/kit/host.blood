@@ -1,0 +1,65 @@
+/// Island glue. `islands/<id>/main.blood` exports the wasm entry points and calls these with the scene's functions.
+namespace kit
+
+pub fn island_open<S: std.Storable, M: std.Storable>(state: [u8], new: fn(str) -> S) -> u64 {
+    let raw = std.text.from_utf8_lossy(state)
+    std.hot.box_new(web.IslandHost.new<S, M>(new(raw)))
+}
+
+pub fn island_close<S: std.Storable, M: std.Storable>(handle: u64) -> u32 {
+    if std.hot.try_box_drop<web.IslandHost<S, M>>(handle) { 1 } else { 0 }
+}
+
+/// Mounts the scene. `resume` adopts the HTML of the site build instead of replacing it.
+pub fn island_start<S: std.Storable, M: std.Storable>(
+    handle: u64,
+    resume: bool,
+    init: fn(mut S, mut web.Cmds<M>) -> (),
+    draw: fn(S, mut web.View<M>) -> (),
+    mut out: [u8],
+) -> u32 {
+    let .Some(h) = std.hot.try_box_take<web.IslandHost<S, M>>(handle) else { return 0 }
+    let n = if resume { h.resume_with(init, draw, mut out) } else { h.mount_with(init, draw, mut out) }
+    let _ = std.hot.try_box_put<web.IslandHost<S, M>>(handle, move h)
+    n
+}
+
+pub fn island_event<S: std.Storable, M: Copy + std.Storable>(
+    handle: u64,
+    slot: u32,
+    payload: [u8],
+    on: fn(mut S, move M, web.Event, mut web.Cmds<M>) -> bool,
+    draw: fn(S, mut web.View<M>) -> (),
+    mut out: [u8],
+) -> u32 {
+    let .Some(h) = std.hot.try_box_take<web.IslandHost<S, M>>(handle) else { return 0 }
+    let n = h.dispatch(slot, std.text.from_utf8_lossy(payload), on, draw, mut out)
+    let _ = std.hot.try_box_put<web.IslandHost<S, M>>(handle, move h)
+    n
+}
+
+pub fn island_notify<S: std.Storable, M: std.Storable>(
+    handle: u64,
+    kind: u32,
+    req_id: u32,
+    payload: [u8],
+    host: fn(mut S, web.HostEvent, mut web.Cmds<M>) -> bool,
+    on: fn(mut S, move M, web.Event, mut web.Cmds<M>) -> bool,
+    draw: fn(S, mut web.View<M>) -> (),
+    mut out: [u8],
+) -> u32 {
+    let .Some(h) = std.hot.try_box_take<web.IslandHost<S, M>>(handle) else { return 0 }
+    let ev = web.HostEvent.decode(kind, req_id, std.text.from_utf8_lossy(payload))
+    h.cmds.clear()
+    let dirty = host(mut h.state, ev, mut h.cmds)
+    let n = h.settle(dirty, on, draw, mut out)
+    let _ = std.hot.try_box_put<web.IslandHost<S, M>>(handle, move h)
+    n
+}
+
+pub fn island_flush<S: std.Storable, M: std.Storable>(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<web.IslandHost<S, M>>(handle) else { return 0 }
+    let n = h.flush(mut out)
+    let _ = std.hot.try_box_put<web.IslandHost<S, M>>(handle, move h)
+    n
+}

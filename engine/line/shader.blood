@@ -1,0 +1,157 @@
+/// The shaders of the line. All lengths are CSS pixels; `u_view` turns page pixels into clip space.
+namespace line
+
+/// Strands of the line. One more instance draws the wide glow under them.
+pub const STRANDS: u32 = 9
+
+/// Floats of one vertex: pos 2, normal 2, (s, spread, amp, side) 4, (alive, work, wait, fork) 4, (branches, flash, room) 3.
+pub const VERTEX_FLOATS: u32 = 15
+
+/// Packets on the line at one time.
+pub const PACKETS: u64 = 14
+
+pub const VERT: str = r#"#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_pos;
+layout(location=1) in vec2 a_nrm;
+layout(location=2) in vec4 a_line;
+layout(location=3) in vec4 a_state;
+layout(location=4) in vec3 a_more;
+uniform vec4 u_view;
+uniform float u_time;
+uniform float u_rush;
+uniform vec4 u_ptr;
+uniform vec4 u_pluck;
+out float v_d;
+out float v_s;
+out float v_hw;
+out vec4 v_state;
+out float v_flash;
+flat out float v_i;
+flat out float v_glow;
+
+const float K = 9.0;
+
+float hash(float n) { return fract(sin(n) * 43758.5453); }
+float noise(float x) {
+  float i = floor(x), f = fract(x);
+  return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f));
+}
+
+// Where strand i lies, across the line, at distance s.
+float across(float s, float i) {
+  float f = i / (K - 1.0) * 2.0 - 1.0;
+  float spread = a_line.y * 0.5;
+  float alive = a_state.x, work = a_state.y, wait = a_state.z;
+  // The strands weave: each one is a slow wave with its own phase, so the ribbon turns in space.
+  float turn = s * 0.0034 + u_time * 0.21;
+  float weave = f * 0.42 + 0.58 * sin(turn + i * 0.61 + sin(s * 0.0011 - u_time * 0.13) * 1.9);
+  // The signal: bursts that travel along the line and ring inside.
+  float burst = noise(s * 0.0052 - u_time * 0.85);
+  burst = pow(smoothstep(0.34, 0.95, burst), 1.4);
+  float ring = sin(s * (0.037 + 0.004 * f) - u_time * 4.4 + i * 0.32)
+             + 0.3 * sin(s * 0.083 - u_time * 7.1 + i * 0.9);
+  // More than 44 pixels would fold the strands.
+  float sig = min(a_line.z, 44.0) * (burst * (0.25 + 0.85 * work) + 0.16 * u_rush) * ring * (1.0 - 0.55 * abs(f)) * smoothstep(30.0, 140.0, a_more.z);
+  float off = spread * weave * (1.0 - 0.6 * wait) + sig * (1.0 - wait);
+  // Forks: strands gather on n branches.
+  float n = max(a_more.x, 1.0);
+  float b = floor(i * n / K);
+  float lane = n > 1.0 ? (b / (n - 1.0) * 2.0 - 1.0) * spread : 0.0;
+  off = mix(off, lane + off * 0.07, a_state.w);
+  return off * alive;
+}
+
+void main() {
+  float i = float(gl_InstanceID);
+  bool glow = i > K - 0.5;
+  float s = a_line.x;
+  float hw = glow ? min(80.0 + a_line.y * 0.4, a_more.z) : 11.0;
+  vec2 tang = vec2(a_nrm.y, -a_nrm.x);
+  float o = 0.0;
+  vec2 nrm = a_nrm;
+  if (!glow) {
+    o = across(s, i);
+    float slope = (across(s + 3.0, i) - across(s - 3.0, i)) / 6.0;
+    nrm = normalize(a_nrm - tang * slope);
+  }
+  vec2 p = a_pos + a_nrm * o;
+  // The pointer pulls the strands, each one a little differently.
+  vec2 to = u_ptr.xy - p;
+  float near = exp(-dot(to, to) / 26000.0) * u_ptr.z * a_state.x;
+  float grip = glow ? 0.15 : 0.32 + 0.4 * hash(i + 3.0);
+  p += a_nrm * dot(to, a_nrm) * near * grip;
+  // A press plucks them.
+  float ds = distance(a_pos, u_pluck.xy) - u_pluck.z * 900.0;
+  p += a_nrm * sin(ds * 0.05 + i * 0.4) * exp(-ds * ds / 14000.0) * u_pluck.w * a_state.x * (glow ? 0.0 : 26.0);
+  p += nrm * a_line.w * hw;
+  v_d = a_line.w * hw;
+  v_hw = hw;
+  v_s = s;
+  v_state = a_state;
+  v_flash = a_more.y;
+  v_i = i;
+  v_glow = glow ? 1.0 : 0.0;
+  vec2 c = (p - u_view.xy) / u_view.zw * 2.0 - 1.0;
+  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+}"#
+
+pub const FRAG: str = r#"#version 300 es
+precision highp float;
+in float v_d;
+in float v_s;
+in float v_hw;
+in vec4 v_state;
+in float v_flash;
+flat in float v_i;
+flat in float v_glow;
+uniform vec3 u_accent;
+uniform vec3 u_warn;
+uniform vec3 u_err;
+uniform vec3 u_dead;
+uniform vec3 u_hot;
+uniform float u_light;
+uniform float u_time;
+uniform vec4 u_pk[14];
+out vec4 o;
+
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+void main() {
+  float alive = v_state.x, work = v_state.y, wait = v_state.z;
+  // Packets: a hot head and a long tail. Each one rides on a few strands.
+  float hot = 0.0;
+  for (int k = 0; k < 14; k++) {
+    vec4 q = u_pk[k];
+    if (q.y <= 0.0) continue;
+    float ds = v_s - q.x;
+    float g = ds > 0.0 ? exp(-ds * ds / 420.0) : exp(ds / (70.0 + 60.0 * q.w));
+    float lane = v_glow > 0.5 ? 0.35 : exp(-pow(v_i - q.z, 2.0) * mix(1.4, 0.16, q.w));
+    hot += g * lane * q.y;
+  }
+  hot = min(hot * alive, 1.6);
+  vec3 live = mix(u_accent, u_warn, wait);
+  vec3 col = mix(u_dead, live, alive);
+  col = mix(col, u_hot, min(hot * 0.8, 0.88));
+  col = mix(col, u_err, min(v_flash, 1.0));
+  float a;
+  if (v_glow > 0.5) {
+    float r = v_d / v_hw;
+    a = pow(max(1.0 - r * r, 0.0), 2.6) * (0.045 + 0.06 * work + 0.05 * wait + 0.12 * hot) * alive;
+    a += pow(max(1.0 - r * r, 0.0), 2.6) * 0.3 * v_flash;
+    a *= mix(1.0, 0.55, u_light);
+    a += (hash2(gl_FragCoord.xy) - 0.5) / 255.0 * step(0.002, a);
+  } else {
+    float d = abs(v_d);
+    float w = 0.55 + 0.35 * hot + 0.35 * v_flash;
+    float core = 1.0 - smoothstep(w, w + 0.95, d);
+    float halo = exp(-d * d / 16.0) * (0.10 + 0.5 * hot + 0.3 * v_flash);
+    float mid = 1.0 - abs(v_i - 4.0) / 6.5;
+    float lum = mix(0.05, 0.34 + 0.30 * work * mid - 0.06 * wait, alive);
+    a = core * min(lum + hot + v_flash, 1.0) + halo * mix(0.25, 1.0, alive);
+    a *= mix(1.0, 1.35, u_light);
+  }
+  a = clamp(a, 0.0, 1.0);
+  // Dark themes: light adds to the page. Light themes: ink covers it.
+  o = vec4(col * a, a * u_light);
+}"#

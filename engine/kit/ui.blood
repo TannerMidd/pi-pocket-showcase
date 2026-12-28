@@ -1,0 +1,98 @@
+/// Page parts that every scene uses: the section, the anchors of the line, headings, buttons and the demo label.
+namespace kit
+
+/// Opens the section of a scene. It has the id, the label and the pointer events that let the line react.
+/// `move_msg` and `down_msg` are messages of the scene; pass them on with `pointer_send`.
+pub fn scene<M: std.Storable>(mut v: web.View<M>, s: Scene, move move_msg: M, move down_msg: M, body: (mut web.View<M>) -> ()) {
+    let id = s.id()
+    // `open` and `close`, not a closure: a closure cannot give away `move_msg`.
+    let _ = v.open("section")
+    v.id(id)
+    v.class("scene scene-$id")
+    v.aria("labelledby", "$id-title")
+    v.on_pointer_move(move move_msg)
+    v.on_pointer_down(move down_msg)
+    body(mut v)
+    v.close()
+}
+
+/// The heading of a scene. The hero has the page's only `h1`; every other scene has one `h2`.
+pub fn title<M: std.Storable>(mut v: web.View<M>, s: Scene, text: str) {
+    let id = s.id()
+    v.h2 { v =>
+        v.id("$id-title")
+        v.class("title")
+        v.text(text)
+    }
+}
+
+/// A point that the line passes through. The scene's CSS places `.ln-<scene>-<n>`.
+/// Its width is the spread of the strands there, and its height is the strength of the signal, both in pixels.
+pub fn anchor<M: std.Storable>(mut v: web.View<M>, s: Scene, n: u32) {
+    let id = s.id()
+    v.el("i") { v =>
+        v.id("ln-$id-$n")
+        v.class("ln ln-$id-$n")
+        v.aria_hidden()
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Tone {
+    /// The one main action of a scene.
+    Primary
+    /// Everything else.
+    Quiet
+}
+
+priv fn Tone.class_name(t: Tone) -> str { match t { .Primary => "btn btn-primary", .Quiet => "btn" } }
+
+/// A button with a text label. Put an icon in `body` before the text if it helps.
+pub fn button<M: std.Storable>(mut v: web.View<M>, tone: Tone, move msg: M, body: (mut web.View<M>) -> ()) {
+    let _ = v.open("button")
+    v.type_attr("button")
+    v.class(tone.class_name())
+    v.on_click(move msg)
+    body(mut v)
+    v.close()
+}
+
+/// A link that looks like a button.
+pub fn link_button<M: std.Storable>(mut v: web.View<M>, tone: Tone, href: str, body: (mut web.View<M>) -> ()) {
+    v.a(href) { v =>
+        v.class(tone.class_name())
+        body(mut v)
+    }
+}
+
+/// A command with a copy button. The runtime copies and sets `data-copied`; the CSS shows the result.
+pub fn command<M: std.Storable>(mut v: web.View<M>, cmd: str) {
+    v.div { v =>
+        v.class("cmd")
+        v.code { v => v.text(cmd) }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("cmd-copy")
+            v.aria_label("Copy the command $cmd")
+            v.client_copy(cmd, "")
+            icon(mut v, .Copy)
+            icon(mut v, .Check)
+        }
+    }
+}
+
+/// The quiet note that says a scene is a simulation.
+pub fn demo_note<M: std.Storable>(mut v: web.View<M>, text: str) {
+    v.p { v =>
+        v.class("demo-note")
+        v.text(text)
+    }
+}
+
+/// Text for screen readers only.
+pub fn hidden_text<M: std.Storable>(mut v: web.View<M>, text: str) {
+    v.span { v =>
+        v.class("sr")
+        v.text(text)
+    }
+}

@@ -1,0 +1,7 @@
+namespace crew
+
+test "the server's HTML has the heading" {
+    let v = web.View.new<Msg>()
+    draw(new(""), mut v)
+    assert v.render_html(.Static).contains("<h2")
+}

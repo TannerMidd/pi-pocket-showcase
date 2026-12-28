@@ -1,0 +1,73 @@
+namespace hero
+
+priv fn run_out(mut s: Session) -> bool {
+    for _ in 0..4000 {
+        if !s.busy() { return true }
+        let _ = s.step(50.0)
+    }
+    false
+}
+
+priv fn count(s: Session, k: Kind, m: Mark) -> u64 {
+    let n: u64 = 0
+    for t in s.turns { if t.kind == k && t.mark == m { n += 1 } }
+    n
+}
+
+test "the session reads, edits, tests, and ends" {
+    let s = Session.new()
+    assert run_out(mut s)
+    assert count(s, .Read, .Done) == 1
+    assert count(s, .Edit, .Done) == 1
+    assert count(s, .Test, .Done) == 1
+    assert count(s, .Say, .Done) == 2
+}
+
+test "a message waits while Pi works, then gets its answer" {
+    let s = Session.new()
+    let _ = s.step(1000.0)
+    s.send("  hello ")
+    s.send("   ")
+    assert s.queued() == 1
+    assert run_out(mut s)
+    let n = s.turns.len()
+    assert s.turns[n - 2].text == "hello"
+    assert s.turns[n - 1].kind == .Say
+}
+
+test "a restart cuts off the open call and Pi starts a new one" {
+    let s = Session.new()
+    for _ in 0..4000 {
+        if s.live() is .Some(i) && s.turns[i].kind == .Test { break }
+        let _ = s.step(50.0)
+    }
+    s.server(false)
+    let at = s.turns.len()
+    for _ in 0..100 { let _ = s.step(50.0) }
+    assert s.turns.len() == at
+    s.server(true)
+    assert run_out(mut s)
+    assert count(s, .Test, .Cut) == 1
+    assert count(s, .Test, .Done) == 1
+}
+
+test "a message on the phone shows on both devices" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = new("")
+    init(mut s, mut cmds)
+    assert on(mut s, .Typed(.Phone), web.Event { kind: 2, value: "ping from the phone" }, mut cmds)
+    assert on(mut s, .Sent(.Phone), web.Event.empty(), mut cmds)
+    assert s.phone == ""
+    assert run_out(mut s.session)
+    let v = web.View.new<Msg>()
+    draw(s, mut v)
+    assert v.render_html(.Static).split("ping from the phone").len() == 3
+}
+
+test "the page has one h1 and the install command" {
+    let v = web.View.new<Msg>()
+    draw(new(""), mut v)
+    let html = v.render_html(.Static)
+    assert html.split("<h1").len() == 2
+    assert html.contains("npx pi-pocket")
+}
