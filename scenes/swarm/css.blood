@@ -42,7 +42,8 @@ pub fn css() -> str {
 @media (hover: hover) { .swarm-leaf:hover .swarm-name { color: var(--bright); translate: 4px 0; } }
 
 .swarm-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 14px; animation: rise .3s var(--out); }
-.swarm-ask code { flex: 1 1 auto; padding: 9px 12px; background: var(--hold); color: var(--bright); border-radius: var(--r-1); font-size: .86rem; }
+.swarm-ask code { flex: 1 1 auto; min-width: 0; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; padding: 9px 12px; background: var(--hold); color: var(--bright); border-radius: var(--r-1); font-size: .86rem; }
+.swarm-ask code span { white-space: nowrap; }
 .swarm-ask button { min-height: 44px; padding: 0 16px; border-radius: var(--r-1); font-weight: 600; }
 .swarm-allow { background: var(--warn); color: var(--desk); }
 .swarm-deny { background: var(--raised); color: var(--bright); }

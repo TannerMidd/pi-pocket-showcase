@@ -82,11 +82,21 @@ test "a call that waits for a person holds only its own session" {
     assert t.all[2].progress() == at
     assert t.all[0].phase == .Reported
     assert !t.settled()
+    // The exact text that the real guard asks about.
+    assert COMMAND == "find photos/originals -name '*.jpg' -delete"
     assert t.answer(2, false)
     assert !t.answer(2, true)
     let _ = finish(mut t, true)
     assert t.report(2).contains("still there")
     assert !t.report(2).contains("are gone")
+}
+
+test "an allowed delete reports the files that the command deletes, and no more" {
+    let t = Team.new()
+    let _ = t.start(2)
+    let _ = finish(mut t, true)
+    assert t.report(2).contains("The original .jpg files are gone.")
+    assert !t.report(2).contains("still there")
 }
 
 test "a message to an idle session starts its run again, and it reports again" {

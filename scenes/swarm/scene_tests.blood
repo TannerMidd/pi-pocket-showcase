@@ -93,7 +93,7 @@ test "the whole story: 7 sessions, 1 question, accept, start over" {
     play(mut s, mut cmds, 40000)
     assert s.team.waiting() == 1
     assert detail(s).contains("waits for you")
-    assert html(s).contains(COMMAND)
+    assert html(s).replace("&#39;", "'").replace("<span>", "").replace("</span>", "").contains(COMMAND)
     assert !press(mut s, .Accept, mut cmds)
     assert press(mut s, .Deny(2), mut cmds)
     assert !press(mut s, .Allow(2), mut cmds)
