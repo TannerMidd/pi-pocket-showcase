@@ -1,8 +1,8 @@
 /// The simulated team, without any drawing. It follows Pi Pocket's rules for Agent Teams (`docs/features.md`):
 /// a lead starts linked sessions, each with a git worktree of its own. A message lands at a session's next pause, and
 /// every message that waits goes in together. When a run ends, its final answer goes back to the lead by itself. A
-/// message to an idle session starts its run again. The lead accepts finished work; that needs a new acceptance after
-/// more work.
+/// message to an idle session starts its run again. The lead accepts finished work, one session for each call. That
+/// merges no code, and more work needs a new acceptance.
 namespace swarm
 
 pub const JOBS: u64 = 7
@@ -185,21 +185,29 @@ pub enum Happened {
     Paused(u32)
     Asked(u32)
     Reported(u32)
+    /// The lead accepted this session.
+    Accepted(u32)
     /// The last open session has reported and every branch is back.
-    Merged
+    Settled
 }
 
 pub struct Team {
     pub all: Vec<Session>
     /// Time since the last open session reported.
     pub rest: f32
+    /// The lead was asked to accept, and works through the finished sessions.
+    pub accepting: bool
+    /// Time into its next call.
+    priv call: f32
 }
 
 /// The branches stay out this long after the last report, so that a visitor sees it arrive.
 pub const REST_MS: f32 = 1100.0
+/// One `team accept` call of the lead.
+pub const ACCEPT_MS: f32 = 260.0
 
 pub fn Team.new() -> Team {
-    let t = Team { all: [], rest: 0.0 }
+    let t = Team { all: [], rest: 0.0, accepting: false, call: 0.0 }
     for _ in 0..JOBS { t.all.push(Session.new()) }
     t
 }
@@ -219,14 +227,14 @@ pub fn Team.waiting(t: Team) -> u64 { t.count(.Waiting) }
 pub fn Team.working(t: Team) -> u64 { t.count(.Working) }
 
 /// Every session that started has reported, and all branches are back.
-pub fn Team.merged(t: Team) -> bool {
+pub fn Team.settled(t: Team) -> bool {
     if t.started() == 0 { return false }
     for s in t.all { if s.phase != .Planned && !s.home { return false } }
     true
 }
 
 pub fn Team.accepted(t: Team) -> bool {
-    if !t.merged() { return false }
+    if !t.settled() { return false }
     for s in t.all { if s.phase == .Reported && !s.accepted { return false } }
     true
 }
@@ -303,11 +311,36 @@ pub fn Team.answer(mut t: Team, i: u64, allow: bool) -> bool {
     true
 }
 
-/// Accepts all finished work. The sessions stay.
+/// Asks the lead to accept the finished work. It does that itself, with one call for each session.
 pub fn Team.accept(mut t: Team) -> bool {
-    if !t.merged() || t.accepted() { return false }
-    for i in 0..t.all.len() { if t.all[i].phase == .Reported { t.all[i].accepted = true } }
+    if !t.settled() || t.accepted() || t.accepting { return false }
+    t.accepting = true
+    t.call = 0.0
     true
+}
+
+/// How many sessions the lead has accepted.
+pub fn Team.taken(t: Team) -> u64 {
+    let n: u64 = 0
+    for s in t.all { if s.accepted { n += 1 } }
+    n
+}
+
+/// The lead's calls. A session at work cannot be accepted, so one that got a message is left out.
+priv fn Team.take_next(mut t: Team, ms: f32) -> Option<u32> {
+    if !t.accepting { return .None }
+    t.call += ms
+    if t.call < ACCEPT_MS { return .None }
+    t.call = 0.0
+    for i in 0..t.all.len() {
+        if t.all[i].phase == .Reported && t.all[i].home && !t.all[i].accepted {
+            t.all[i].accepted = true
+            if t.accepted() { t.accepting = false }
+            return .Some(i.to_u32())
+        }
+    }
+    t.accepting = false
+    .None
 }
 
 /// The final answer that goes back to the lead.
@@ -322,6 +355,7 @@ pub fn Team.report(t: Team, i: u64) -> str {
 /// Lets `ms` pass.
 pub fn Team.step(mut t: Team, ms: f32) -> Vec<Happened> {
     let out: Vec<Happened> = []
+    if t.take_next(ms) is .Some(i) { out.push(.Accepted(i)) }
     for i in 0..t.all.len() {
         if t.all[i].phase != .Working { continue }
         let n = i.to_u32()
@@ -349,11 +383,11 @@ pub fn Team.step(mut t: Team, ms: f32) -> Vec<Happened> {
             out.push(.Paused(n))
         }
     }
-    if t.reported() > 0 && t.working() == 0 && t.waiting() == 0 && !t.merged() {
+    if t.reported() > 0 && t.working() == 0 && t.waiting() == 0 && !t.settled() {
         t.rest += ms
         if t.rest >= REST_MS {
             for i in 0..t.all.len() { if t.all[i].phase == .Reported { t.all[i].home = true } }
-            out.push(.Merged)
+            out.push(.Settled)
         }
     }
     out

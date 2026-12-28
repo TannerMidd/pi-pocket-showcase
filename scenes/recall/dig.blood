@@ -1,5 +1,6 @@
 /// The simulated session, its history and the search, without any drawing. It follows Pi Pocket's rules for Total
-/// Recall (`docs/features.md`): a compaction leaves a summary in the context, and the history stays stored. A search
+/// Recall (`docs/features.md`): a compaction puts a summary in the place of the older messages, keeps the newest ones
+/// word for word, and the history stays stored. A search
 /// covers this session only, never goes past `/reset`, and gives the newest matches first. Every word must match.
 namespace recall
 
@@ -83,6 +84,9 @@ pub fn history() -> Vec<Entry> {
     out
 }
 
+/// How many of the newest entries a compaction keeps word for word: the last exchange.
+pub const KEPT: u64 = 2
+
 /// One point of the summary, with the entry that it cites.
 pub struct Point {
     pub text: str
@@ -93,7 +97,6 @@ pub fn summary() -> Vec<Point> {
     [
         Point { text: "$$50 free shipping threshold", src: 58 },
         Point { text: "Orders of exactly $$50 fixed", src: 184 },
-        Point { text: "Discount has its own line", src: 210 },
     ]
 }
 
@@ -137,7 +140,7 @@ pub enum Phase {
     Whole
     /// The history goes into a summary.
     Packing
-    /// Only the summary is left in the context.
+    /// The summary and the newest exchange are left in the context.
     Packed
 }
 
@@ -180,8 +183,8 @@ pub struct Dig {
     pub fresh: bool
 }
 
-/// The history sinks this far after the compaction.
-pub const SUNK: f32 = -1.5
+/// Where the eye rests after the compaction: the first entry that was not kept lies 1.5 deep.
+pub const SUNK: f32 = 0.5
 /// The way back of the line.
 priv const BACK_MS: f32 = 750.0
 priv const ASK_MS: f32 = 700.0
@@ -216,6 +219,9 @@ pub fn Dig.lit(d: Dig) -> f32 {
     if d.trip < d.len { return smooth(std.f32.clamp(d.trip / d.len * 1.08, 0.0, 1.0)) }
     1.0 + std.f32.clamp((d.trip - d.len) / BACK_MS, 0.0, 1.0)
 }
+
+/// True while Pi has this entry word for word.
+pub fn Dig.in_context(d: Dig, i: u64) -> bool { d.phase != .Packed || i < KEPT }
 
 pub fn Dig.landed(d: Dig) -> bool { d.open >= 0 && d.t >= d.len }
 

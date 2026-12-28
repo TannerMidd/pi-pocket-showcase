@@ -14,7 +14,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 kit.title(mut v, .Recall, "It forgot. Dig it up.")
                 v.p { v =>
                     v.class("lead")
-                    v.text("A long conversation gets compacted into a summary, and details fall out. With Total Recall, Pi searches the stored history and reads the exact words.")
+                    v.text("Compaction turns older messages into a summary, and details fall out. With Total Recall, Pi searches the stored history and reads the exact words.")
                 }
             }
             surface(s, mut v)
@@ -25,7 +25,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             kit.anchor(mut v, .Recall, 4)
             v.p { v =>
                 v.class("demo-note recall-note")
-                v.text("A demo history. Total Recall is an extension, and a new install starts with extensions off. It reads this session only, back to the last /reset, and only what was stored. What Pi recalls goes to your current model provider. It shows what was said, not what the files say now.")
+                v.text("A demo history. Total Recall is an extension, off by default. It reads this session only, back to the last /reset, and only what was stored. What Pi recalls goes to your current model provider. It shows what was said, not what the files say now.")
             }
         }
         kit.anchor(mut v, .Recall, 5)
@@ -87,6 +87,7 @@ priv fn surface(s: State, mut v: web.View<Msg>) {
                 }
             }
         }
+        if s.dig.phase != .Whole { kept(s, mut v) }
         v.div { v =>
             v.key("talk")
             v.class("recall-talk")
@@ -128,6 +129,28 @@ priv fn surface(s: State, mut v: web.View<Msg>) {
     }
 }
 
+/// The newest exchange. The compaction does not touch it.
+priv fn kept(s: State, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.key("kept")
+        v.class("recall-kept")
+        v.p { v =>
+            v.class("recall-label")
+            v.text("Newest messages, kept word for word")
+        }
+        v.ol { v =>
+            // As in a conversation: the newest one is the last.
+            for k in 0..KEPT {
+                let i = KEPT - 1 - k
+                v.li { v =>
+                    v.strong { v => v.text(s.dig.all[i].who.name()) }
+                    v.span { v => v.text(s.dig.all[i].text) }
+                }
+            }
+        }
+    }
+}
+
 /// What Pi says. It knows the summary, and what was read.
 pub fn reply(s: State) -> str {
     let d = s.dig
@@ -141,7 +164,7 @@ pub fn reply(s: State) -> str {
         if id == 108 { return "That’s the question. The answer must be close." }
         return "`e#$id` doesn’t say if the coupon counts."
     }
-    "My summary has $$50, but not if the coupon counts. That detail is gone."
+    "My summary has $$50, but not if the coupon counts. That detail fell out."
 }
 
 /// A source that falls to its entry.
@@ -159,7 +182,7 @@ priv fn pill(id: u32, mut v: web.View<Msg>) {
 
 priv fn pit(s: State, mut v: web.View<Msg>) {
     let d = s.dig
-    let state = if d.phase != .Packed { "is-whole" } else if d.open >= 0 { "is-deep" } else if words(d.query).is_empty() { "is-lost" } else { "is-search" }
+    let state = if d.phase == .Packing { "is-packing" } else if d.phase == .Whole { "is-whole" } else if d.open >= 0 { "is-deep" } else if words(d.query).is_empty() { "is-lost" } else { "is-search" }
     v.div { v =>
         v.id("recall-pit")
         v.class("recall-pit $state")
@@ -197,7 +220,7 @@ priv fn plate(d: Dig, i: u64, mut v: web.View<Msg>) {
     let who = d.all[i].who
     v.li { v =>
         v.key("p$id")
-        v.class(if d.open == i.to_i32() { "plate is-open" } else { "plate" })
+        v.class(if d.open == i.to_i32() { "plate is-open" } else if i < KEPT { "plate is-kept" } else { "plate" })
         v.style_attr("--at:$i")
         v.p { v =>
             v.class("plate-head")

@@ -31,7 +31,7 @@ test "the first session starts by itself, and only the first" {
     assert s.team.started() == 0
     play(mut s, mut cmds, 60000)
     assert s.team.started() == 1
-    assert s.team.merged()
+    assert s.team.settled()
 }
 
 test "one press starts one session, and more presses than jobs do nothing" {
@@ -42,7 +42,7 @@ test "one press starts one session, and more presses than jobs do nothing" {
         assert s.team.started() == i + 1
     }
     for _ in 0..20 { assert !press(mut s, .Next, mut cmds) }
-    assert html(s).contains("All 7 are started")
+    assert html(s).contains("All 7 sessions started.")
 }
 
 test "a leaf starts its session, then opens and closes it" {
@@ -83,7 +83,7 @@ test "while the server is down nothing starts and nothing moves" {
     assert !press(mut s, .Next, mut cmds)
     s.tree.up = true
     play(mut s, mut cmds, 40000)
-    assert s.team.merged()
+    assert s.team.settled()
 }
 
 test "the whole story: 7 sessions, 1 question, accept, start over" {
@@ -100,8 +100,12 @@ test "the whole story: 7 sessions, 1 question, accept, start over" {
     play(mut s, mut cmds, 20000)
     assert count(s) == "All 7 reports are in."
     assert press(mut s, .Accept, mut cmds)
+    assert count(s) == "0 of 7 accepted."
+    assert !press(mut s, .Again, mut cmds)
+    while !s.team.accepted() { play(mut s, mut cmds, 50) }
     assert count(s) == "All 7 accepted."
-    // A double press on "Accept" does not start over.
+    assert detail(s).contains("Nothing is merged")
+    // A late press on the button that was there does not start over.
     assert !press(mut s, .Again, mut cmds)
     play(mut s, mut cmds, 1000)
     s.tree.vines[2].head = 1.0
