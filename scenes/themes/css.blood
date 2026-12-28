@@ -90,16 +90,25 @@ pub fn css() -> str {
 @media (max-width: 899px) {
   .scene-themes { --h: clamp(560px, 76svh, 700px); --slant: 9px; }
   .th-s { transform: translateX(var(--y, 0)); clip-path: polygon(0 calc(var(--a) + var(--sa, var(--slant))), 100% calc(var(--a) - var(--sa, var(--slant))), 100% calc(var(--z) - var(--sz, var(--slant)) - var(--g, var(--gap))), 0 calc(var(--z) + var(--sz, var(--slant)) - var(--g, var(--gap)))); }
-  .th-body { grid-template-rows: minmax(0, 1fr); }
-  .th-chin, .th-side, .th-changes { display: none; }
+  /* A band is too low for a part of the window. So the open band has the window in it, and moves it along. */
+  .th-body { position: absolute; left: 0; right: 0; top: calc(var(--a) - var(--sa, var(--slant))); height: calc(var(--z) - var(--a) + 2 * var(--slant)); padding-top: var(--sa, var(--slant)); grid-template-rows: minmax(0, 1fr); border-radius: 0; box-shadow: none; }
+  .th-body::after { border-radius: 0; box-shadow: inset 1px 0 var(--edge), inset -1px 0 var(--edge); }
+  .th-s0, .th-s0 .th-body { border-radius: var(--r-3) var(--r-3) 0 0; }
+  .th-s4, .th-s4 .th-body { border-radius: 0 0 var(--r-3) var(--r-3); }
+  .th-s4 .th-body { height: calc(100% - var(--a) + var(--slant)); }
+  .th-s { overflow: hidden; }
+  .th-chin, .th-side, .th-changes, .th-box { display: none; }
   .th-app { grid-template-columns: minmax(0, 1fr); }
-  .th-turns { padding: 16px; gap: 13px; font-size: 14px; }
-  .is-lantern .th-turns { padding: 20px; gap: 17px; }
+  .th-turns { padding: 16px 16px 106px; gap: 13px; font-size: 14px; align-content: end; }
+  .is-lantern .th-turns { padding: 20px 20px 106px; gap: 17px; }
   /* The name of a band is on its own color, and the app shows beside it. */
-  .th-name, .th-s0 .th-name { left: 0; right: 0; top: var(--a); bottom: calc(100% - var(--z)); height: auto; padding: 4px 0 0 18px; background: linear-gradient(90deg, var(--card) 46%, transparent 84%); }
-  .th-s0 .th-name { padding-top: 0; }
-  .is-on .th-name { top: auto; bottom: calc(100% - var(--z)); height: 128px; justify-content: flex-end; padding-bottom: 18px; background: linear-gradient(transparent, var(--bg) 44%); }
-  .th-s4.is-on .th-name { padding-bottom: 12px; }
+  .th-name, .th-s0 .th-name { left: 0; right: 0; top: calc(var(--a) - var(--sa, var(--slant))); bottom: calc(100% - var(--z) - var(--sz, var(--slant))); height: auto; padding: 0 0 0 18px; background: var(--card); }
+  /* The colors of a closed band: Pi, links, passed, waiting. */
+  .th-name::after { content: ""; position: absolute; right: 18px; top: 50%; width: 86px; height: 14px; margin-top: -7px; background: linear-gradient(90deg, var(--accent) 14px, transparent 0 24px, var(--link) 0 38px, transparent 0 48px, var(--ok) 0 62px, transparent 0 72px, var(--warn) 0); transition: opacity .2s; }
+  .is-on .th-name::after { opacity: 0; }
+  .th-s0 .th-name { padding-bottom: 8px; }
+  .is-on .th-name, .th-s0.is-on .th-name { top: auto; height: 126px; justify-content: flex-end; padding-bottom: 27px; background: linear-gradient(transparent, var(--bg) 40%); }
+  .th-s4.is-on .th-name { padding-bottom: 14px; }
   .is-on .th-name strong { font-size: 1.9rem; }
 }
 
