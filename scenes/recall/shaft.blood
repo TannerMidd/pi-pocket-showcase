@@ -1,0 +1,413 @@
+/// The shaft: contour lines of every stored entry down to `/reset`, and the line that goes in and comes back.
+namespace recall
+
+/// How fast things get small with depth. The style sheet has the same number.
+priv const K: f32 = 0.42
+/// Contours for each entry.
+priv const SUB: u32 = 4
+priv const RING: u64 = 180
+priv const RINGS: u32 = 104
+/// Points of the line: down, around, up.
+priv const DOWN: u64 = 60
+priv const TURN: u64 = 48
+priv const POINTS: u64 = DOWN * 2 + TURN + 1
+priv const FLOATS: u32 = 6
+priv const STRANDS: u32 = 7
+
+pub struct Shaft {
+    pub w: f32
+    pub h: f32
+    /// Where the engine's line reaches the shaft.
+    pub in_x: f32
+    pub time: f32
+    pub up: bool
+    /// 1 while the history is in Pi's context.
+    pub warm: f32
+    pub alive: f32
+    /// 1 while the line goes down to an entry.
+    pub deep: f32
+    pub aim: f32
+    /// 1 when the line has come back.
+    pub flash: f32
+    pub ready: bool
+    pub theme: kit.Theme
+}
+
+pub fn Shaft.new() -> Shaft {
+    Shaft {
+        w: 0.0, h: 0.0, in_x: 0.0, time: 0.0, up: true, warm: 1.0, alive: 1.0, deep: 0.0, aim: 0.0, flash: 0.0,
+        ready: false, theme: .Pocket,
+    }
+}
+
+priv fn near(v: f32, to: f32, dt: f32, ms: f32) -> f32 {
+    let r = v + (to - v) * (1.0 - std.f32.exp(0.0 - dt / ms))
+    if std.f32.abs(to - r) < 0.001 { to } else { r }
+}
+
+priv fn number(s: str) -> f32 { (std.num.parse_f64(s) ?? 0.0).to_f32() }
+
+/// Reads `left,top,width,height,id` lines: the canvas and the anchor on its top edge.
+pub fn Shaft.place(mut t: Shaft, raw: str) {
+    let ox: f32 = 0.0
+    let lines = raw.split("\n")
+    for l in lines {
+        let p = l.split(",")
+        if p.len() == 5 && p[4] == "recall-gl" {
+            ox = number(p[0])
+            t.w = number(p[2])
+            t.h = number(p[3])
+        }
+    }
+    for l in lines {
+        let p = l.split(",")
+        if p.len() == 5 && p[4] == "ln-recall-2" { t.in_x = number(p[0]) - ox }
+    }
+}
+
+/// Moves the light towards what the dig says. True while something still changes.
+pub fn Shaft.step(mut t: Shaft, d: Dig, dt: f32, calm: bool) -> bool {
+    let ms: f32 = if calm { 100000.0 } else { dt }
+    if !calm { t.time += dt / 1000.0 }
+    let warm: f32 = if d.phase == .Packed { 0.0 } else { 1.0 }
+    let alive: f32 = if t.up { 1.0 } else { 0.0 }
+    let deep: f32 = if d.open >= 0 { 1.0 } else { 0.0 }
+    let same = t.warm == warm && t.alive == alive && t.deep == deep && t.flash == 0.0
+    t.warm = near(t.warm, warm, ms, 420.0)
+    t.alive = near(t.alive, alive, ms, 130.0)
+    t.deep = near(t.deep, deep, ms, 160.0)
+    t.flash = near(t.flash, 0.0, ms, 500.0)
+    if d.open >= 0 { t.aim = if d.fresh { d.goal() } else { d.depth() } }
+    !same
+}
+
+// ── Places ──────────────────────────────────────────────────────────────────
+
+/// The size of a thing at this distance from the eye.
+pub fn size_at(d: f32) -> f32 { 1.0 / std.f32.max(1.0 + K * d, 0.2) }
+
+/// The point where everything goes, from the top of the shaft. The style sheet has the same numbers.
+pub fn deep_y(h: f32) -> f32 { h - 118.0 }
+
+pub const NEAR_Y: f32 = 96.0
+
+priv fn y_at(h: f32, d: f32) -> f32 {
+    let v = deep_y(h)
+    v - (v - NEAR_Y) * size_at(d)
+}
+
+// ── Drawing ─────────────────────────────────────────────────────────────────
+
+priv const RING_VERT: str = r#"#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_ring;
+uniform vec2 u_size;
+uniform vec2 u_eye;
+uniform vec4 u_box;
+uniform float u_cam;
+uniform float u_time;
+uniform float u_floor;
+uniform vec4 u_hits[2];
+out float v_d;
+out float v_a;
+out float v_hit;
+out float v_side;
+const float SUB = 4.0;
+vec2 at(float t, float z, float s) {
+  float c = cos(t), n = sin(t);
+  vec2 p = vec2(sign(c) * pow(abs(c), 0.62), sign(n) * pow(abs(n), 0.62));
+  // Each layer is a little different from the one over it, as rock is.
+  float r = 0.055 * sin(t * 3.0 + z * 0.55) + 0.04 * sin(t * 5.0 - z * 0.83 + 1.7) + 0.022 * sin(t * 11.0 + z * 1.9);
+  p *= 1.0 + r * (0.4 + 0.6 * abs(c));
+  return u_eye + p * vec2(u_box.x, n < 0.0 ? u_box.y : u_box.z) * s;
+}
+void main() {
+  float n = floor(u_cam * SUB) - 5.0 + float(gl_InstanceID);
+  float z = n / SUB;
+  float d = z - u_cam;
+  float s = 1.0 / max(1.0 + 0.42 * d, 0.2);
+  float main_ = mod(n, SUB) < 0.5 ? 1.0 : 0.0;
+  float hit = 0.0;
+  for (int k = 0; k < 8; k++) {
+    float h = u_hits[k / 4][k % 4];
+    if (h >= 0.0 && abs(h - z) < 0.05) hit = 1.0;
+  }
+  float ground = abs(z - u_floor) < 0.05 ? 1.0 : 0.0;
+  float t = a_ring.x;
+  vec2 p = at(t, z, s);
+  vec2 q = at(t + 0.012, z, s) - at(t - 0.012, z, s);
+  vec2 nrm = normalize(vec2(-q.y, q.x) + 1e-5);
+  float hw = 2.0 + 7.0 * hit * min(s * 2.5, 1.0);
+  p += nrm * a_ring.y * hw;
+  v_d = a_ring.y * hw;
+  v_hit = hit;
+  v_side = abs(cos(t));
+  float away = smoothstep(-1.15, -0.1, d) * exp(-max(d, 0.0) * 0.085);
+  v_a = (z < -0.01 || z > u_floor + 0.05) ? 0.0 : away * mix(0.16, 0.42, main_) + ground * 0.6 * away;
+  if (hit > 0.5) v_a = max(away, 0.55);
+  vec2 c = p / u_size * 2.0 - 1.0;
+  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+}"#
+
+priv const RING_FRAG: str = r#"#version 300 es
+precision highp float;
+in float v_d;
+in float v_a;
+in float v_hit;
+in float v_side;
+uniform vec3 u_cold;
+uniform vec3 u_live;
+uniform vec3 u_hot;
+uniform float u_warm;
+uniform float u_light;
+out vec4 o;
+void main() {
+  float d = abs(v_d);
+  float w = 0.45 + 0.4 * v_hit;
+  float a = (1.0 - smoothstep(w, w + 0.9, d)) * v_a;
+  a += exp(-d * d / 9.0) * 0.45 * v_hit * v_a;
+  vec3 col = mix(u_cold, u_live, max(u_warm * 0.8, v_hit));
+  col = mix(col, u_hot, v_hit * 0.45);
+  a *= mix(1.0, 1.25, u_light) * (0.75 + 0.25 * u_warm + 0.3 * v_hit);
+  a = clamp(a, 0.0, 1.0);
+  o = vec4(col * a, a * u_light);
+}"#
+
+priv const LINE_VERT: str = r#"#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_pos;
+layout(location=1) in vec2 a_nrm;
+layout(location=2) in vec2 a_line;
+uniform vec2 u_size;
+uniform float u_time;
+uniform float u_wide;
+uniform float u_len;
+uniform vec4 u_edge;
+out float v_d;
+out float v_s;
+out float v_hw;
+out float v_z;
+flat out float v_i;
+const float K = 7.0;
+float across(float s, float i, float z) {
+  float f = i / (K - 1.0) * 2.0 - 1.0;
+  float weave = f * 0.4 + 0.62 * sin(s * 0.012 + i * 0.75 - u_time * 1.1 + sin(s * 0.004 + u_time * 0.3) * 1.6);
+  float ring = 0.35 * sin(s * 0.05 - u_time * 5.0 + i * 0.4) * pow(0.5 + 0.5 * sin(s * 0.008 - u_time * 1.4), 3.0);
+  return u_wide * (weave + ring) * z;
+}
+void main() {
+  float i = float(gl_InstanceID);
+  bool glow = i > K - 0.5;
+  float s = a_line.x, z = abs(a_line.y), side = sign(a_line.y);
+  float hw = glow ? (20.0 + u_wide * 2.4) * min(z, 1.3) : 8.0;
+  float o = glow ? 0.0 : across(s, i, z);
+  vec2 p = a_pos + a_nrm * o + a_nrm * side * hw;
+  v_d = side * hw;
+  v_s = s;
+  v_hw = hw;
+  v_i = i;
+  v_z = min(z, 1.0);
+  vec2 c = p / u_size * 2.0 - 1.0;
+  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+}"#
+
+priv const LINE_FRAG: str = r#"#version 300 es
+precision highp float;
+in float v_d;
+in float v_s;
+in float v_hw;
+in float v_z;
+flat in float v_i;
+uniform vec3 u_cold;
+uniform vec3 u_live;
+uniform vec3 u_hot;
+uniform float u_light;
+uniform float u_time;
+uniform float u_len;
+// where the light is, how much the line shows, how alive it is, flash
+uniform vec4 u_edge;
+out vec4 o;
+void main() {
+  float d = abs(v_d);
+  float ahead = v_s - u_edge.x;
+  float lit = (1.0 - smoothstep(-46.0, 4.0, ahead)) * u_edge.z;
+  float tip = exp(min(ahead, 0.0) / 120.0) * lit;
+  float at = mod(u_time * (420.0 + 37.0 * v_i) + v_i * 317.0, max(u_len, 500.0) * 1.2);
+  float run = v_s - at;
+  float hot = (run > 0.0 ? exp(-run * run / 300.0) : exp(run / 90.0)) * lit * 0.8 + tip + u_edge.w * lit;
+  hot = min(hot, 1.5);
+  vec3 col = mix(mix(u_cold, u_live, lit), u_hot, min(hot * 0.75, 0.88));
+  float ends = smoothstep(0.05, mix(0.5, 0.16, lit), v_z);
+  float a;
+  if (v_i > 6.5) {
+    float r = v_d / v_hw;
+    a = pow(max(1.0 - r * r, 0.0), 2.4) * (0.07 + 0.2 * hot) * lit * mix(1.0, 0.55, u_light);
+    a *= smoothstep(0.0, 80.0, v_s) * smoothstep(0.0, 80.0, u_len - v_s);
+  } else {
+    float w = 0.5 + 0.4 * hot;
+    a = (1.0 - smoothstep(w, w + 0.95, d)) * min(mix(0.24, 0.6, lit) + hot, 1.0);
+    a += exp(-d * d / 14.0) * (0.1 + 0.5 * hot) * lit;
+    a *= mix(1.0, 1.3, u_light);
+  }
+  a = clamp(a * ends * u_edge.y, 0.0, 1.0);
+  o = vec4(col * a, a * u_light);
+}"#
+
+priv fn put(mut b: std.bytes.Bytes, x: f32) { b.push_u32_le(std.f32.to_bits(x)) }
+
+@derive(Copy, Eq, Show)
+pub struct Spot {
+    pub x: f32
+    pub y: f32
+    /// The size of things there.
+    pub z: f32
+}
+
+/// The line keeps to the walls, so that it goes beside the words and not behind them.
+priv fn wall(k: f32) -> f32 { std.f32.pow(k, 0.62) }
+
+/// The line for an end at distance `end` from the eye. `back` 0 is one way down, 1 is down and up again.
+pub fn way(w: f32, h: f32, in_x: f32, end: f32) -> Vec<Spot> {
+    let v = deep_y(h)
+    let mid = w * 0.5
+    // The rails start at the top edge, where the engine's line comes in.
+    let z0 = v / (v - NEAR_Y)
+    let rail = in_x - mid
+    let d0 = (1.0 / z0 - 1.0) / K
+    let out: Vec<Spot> = []
+    let z1 = size_at(std.f32.max(end, d0 + 0.05))
+    for i in 0..DOWN {
+        // Even steps on the screen, not in depth.
+        let z = z0 + (z1 - z0) * (i.to_f32() / DOWN.to_f32())
+        out.push(Spot { x: mid + rail * wall(z / z0), y: v - (v - NEAR_Y) * z, z })
+    }
+    // Around the entry: a curve that leaves the wall in the direction of the way down.
+    let y1 = v - (v - NEAR_Y) * z1
+    let x1 = rail * wall(z1 / z0)
+    let last = out[out.len() - 1]
+    let dx = x1 - (last.x - mid)
+    let dy = std.f32.max(y1 - last.y, 0.01)
+    let drop = 92.0 * z1
+    let pull = std.f32.clamp(dx / dy * drop, 0.0 - std.f32.abs(x1) * 0.9, std.f32.abs(x1) * 0.9)
+    for i in 0..TURN + 1 {
+        let k = i.to_f32() / TURN.to_f32()
+        let e = 1.0 - k
+        let c1 = 3.0 * e * e * k
+        let c2 = 3.0 * e * k * k
+        let x = e * e * e * x1 + c1 * (x1 + pull) - c2 * (x1 + pull) - k * k * k * x1
+        out.push(Spot { x: mid + x, y: y1 + (c1 + c2) * drop, z: z1 })
+    }
+    for i in 0..DOWN {
+        let z = z1 + (z0 - z1) * ((i + 1).to_f32() / DOWN.to_f32())
+        out.push(Spot { x: mid - rail * wall(z / z0), y: v - (v - NEAR_Y) * z, z })
+    }
+    out
+}
+
+priv fn color(mut g: web.GpuBuf, name: str, c: u32) {
+    let (r, gr, b) = kit.rgb(c)
+    g.uniform_3f(name, r, gr, b)
+}
+
+pub fn Shaft.paint(mut t: Shaft, d: Dig, cam: f32, calm: bool, dpr: f32, mut cmds: web.Cmds<Msg>) {
+    if t.w < 10.0 || t.h < 10.0 { return }
+    let g = web.GpuBuf.new()
+    let stride = FLOATS * 4
+    if !t.ready {
+        t.ready = true
+        g.create_program(1, RING_VERT, RING_FRAG)
+        g.create_program(2, LINE_VERT, LINE_FRAG)
+        let ring = std.bytes.Bytes.new()
+        for i in 0..RING + 1 {
+            let a = 6.2831853 * i.to_f32() / RING.to_f32()
+            for side in 0..2 {
+                put(mut ring, a)
+                put(mut ring, if side == 0 { -1.0 } else { 1.0 })
+            }
+        }
+        g.create_buffer(1, ring.view_of(), false)
+        let zero = std.bytes.Bytes.new()
+        for _ in 0..POINTS * 2 * FLOATS.to_u64() { zero.push_u32_le(0) }
+        g.create_buffer(2, zero.view_of(), true)
+        g.set_blend(web.GPU_BLEND_PREMUL)
+    }
+    g.resize(t.w, t.h, std.f32.clamp(dpr, 1.0, 1.75))
+    g.clear_color(0.0, 0.0, 0.0, 0.0)
+
+    let p = t.theme.palette()
+    let light: f32 = if p.light { 1.0 } else { 0.0 }
+    let hot = if p.light { kit.mix(p.accent, p.bright, 0.35) } else { kit.mix(p.accent, 0xffffff, 0.72) }
+    let live = kit.mix(p.muted, p.accent, t.alive)
+    let v = deep_y(t.h)
+
+    // The contours.
+    g.use_program(1)
+    g.bind_attrib(1, 0, 2, 8, 0)
+    g.uniform_2f("u_size", t.w, t.h)
+    g.uniform_2f("u_eye", t.w * 0.5, v)
+    g.uniform_4f("u_box", std.f32.max(t.w * 0.56, 300.0), v - NEAR_Y + 16.0, (t.h - v) * 1.5, 0.0)
+    g.uniform_1f("u_cam", cam)
+    g.uniform_1f("u_floor", d.all.len().to_f32())
+    g.uniform_1f("u_warm", t.warm * t.alive)
+    g.uniform_1f("u_light", light)
+    color(mut g, "u_cold", p.muted)
+    color(mut g, "u_live", live)
+    color(mut g, "u_hot", if t.up { hot } else { p.muted })
+    let hits: Vec<f32> = []
+    if d.phase == .Packed && d.open < 0 {
+        for i in d.first..std.num.min(d.hits.len(), d.first + PAGE) { hits.push(d.hits[i].to_f32()) }
+    }
+    if d.open >= 0 { hits.push(d.open.to_f32()) }
+    while hits.len() < 8 { hits.push(-9.0) }
+    g.uniform_4fv("u_hits", hits.view_of())
+    g.draw_arrays_instanced(web.GPU_TRIANGLE_STRIP, 0, ((RING + 1) * 2).to_u32(), RINGS)
+
+    // The line. Without a goal it only goes down.
+    let two = d.open >= 0
+    let end: f32 = if two { t.aim - cam + 0.36 } else { 40.0 }
+    let pts = way(t.w, t.h, t.in_x, end)
+    let b = std.bytes.Bytes.with_capacity(POINTS * 2 * stride.to_u64())
+    let s: f32 = 0.0
+    let turn: f32 = 0.0
+    for i in 0..pts.len() {
+        let a = pts[if i == 0 { 0 } else { i - 1 }]
+        let c = pts[if i + 1 < pts.len() { i + 1 } else { i }]
+        let dx = c.x - a.x
+        let dy = c.y - a.y
+        let l = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 0.001)
+        if i > 0 {
+            let ex = pts[i].x - a.x
+            let ey = pts[i].y - a.y
+            s += std.f32.sqrt(ex * ex + ey * ey)
+        }
+        if i == DOWN + TURN / 2 { turn = s }
+        for side in 0..2 {
+            put(mut b, pts[i].x)
+            put(mut b, pts[i].y)
+            put(mut b, 0.0 - dy / l)
+            put(mut b, dx / l)
+            put(mut b, s)
+            put(mut b, if side == 0 { 0.0 - pts[i].z } else { pts[i].z })
+        }
+    }
+    g.update_buffer(2, 0, b.view_of())
+    g.use_program(2)
+    g.bind_attrib(2, 0, 2, stride, 0)
+    g.bind_attrib(2, 1, 2, stride, 8)
+    g.bind_attrib(2, 2, 2, stride, 16)
+    let lit: f32 = if calm && two { 2.0 } else { d.lit() }
+    let light_at: f32 = if two { if lit <= 1.0 { turn * lit } else { turn + (s - turn + 260.0) * (lit - 1.0) } } else { turn * 1.2 }
+    let shown = (if two { DOWN * 2 + TURN + 1 } else { DOWN }) * 2
+    g.uniform_2f("u_size", t.w, t.h)
+    g.uniform_1f("u_time", t.time)
+    g.uniform_1f("u_wide", if t.w < 700.0 { 6.0 } else { 13.0 })
+    g.uniform_1f("u_len", s)
+    g.uniform_1f("u_light", light)
+    color(mut g, "u_cold", p.muted)
+    color(mut g, "u_live", live)
+    color(mut g, "u_hot", hot)
+    let life = if two { t.alive } else { t.warm * t.alive }
+    g.uniform_4f("u_edge", light_at, 1.0, life, t.flash)
+    g.draw_arrays_instanced(web.GPU_TRIANGLE_STRIP, 0, shown.to_u32(), STRANDS + 1)
+    cmds.gpu_owned("#recall-gl", g.to_vec())
+}

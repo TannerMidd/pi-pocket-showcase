@@ -1,0 +1,153 @@
+namespace recall
+
+priv fn run(mut d: Dig, ms: u32) -> Vec<Happened> {
+    let out: Vec<Happened> = []
+    for _ in 0..ms / 20 { for h in d.step(20.0) { out.push(h) } }
+    out
+}
+
+/// A session after its compaction.
+priv fn packed() -> Dig {
+    let d = Dig.new()
+    assert d.compact()
+    let _ = run(mut d, 6000)
+    assert d.phase == .Packed
+    d
+}
+
+priv fn ids(d: Dig) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for i in d.hits { out.push(d.all[i.to_u64()].id) }
+    out
+}
+
+test "the summary keeps the threshold and loses the detail" {
+    let kept = false
+    for p in summary() {
+        if p.text.contains("$$50 free shipping threshold") { kept = true }
+        assert !p.text.contains("subtotal")
+        assert !p.text.contains("coupon")
+        // A citation is a real entry, and none is the answer.
+        assert p.src != ANSWER
+        let real = false
+        for x in history() { if x.id == p.src { real = true } }
+        assert real
+    }
+    assert kept
+}
+
+test "the answer is no: 45 is under 50" {
+    assert !ships_free(55, 10)
+    assert ships_free(55, 0)
+    assert ships_free(60, 10)
+}
+
+test "matches come newest first" {
+    for q in ["discount", "shipping", "e", "coupon", "tests"] {
+        let all = history()
+        let found = search(all, q)
+        assert !found.is_empty()
+        for i in 1..found.len() { assert all[found[i - 1].to_u64()].id > all[found[i].to_u64()].id }
+    }
+}
+
+test "discount finds the original message" {
+    let d = packed()
+    assert d.find("Discount")
+    assert ids(d) == [210u32, 205, 117, 73, 49]
+}
+
+test "every word must match, in any case and order" {
+    let d = packed()
+    let _ = d.find("  TAX   discounts ")
+    assert ids(d) == [117u32]
+    let _ = d.find("tax banana")
+    assert d.hits.is_empty()
+    let _ = d.find("   ")
+    assert d.hits.is_empty()
+}
+
+test "recall stops at /reset" {
+    assert stored().len() > history().len()
+    let d = packed()
+    let _ = d.find("spring")
+    assert d.hits.is_empty()
+    let _ = d.find("old idea")
+    assert d.hits.is_empty()
+    assert !d.fall(38)
+    assert d.open == -1
+    // The way down ends at the floor.
+    assert d.fall(44)
+    let _ = run(mut d, 5000)
+    assert d.nudge(true)
+    let _ = run(mut d, 2000)
+    assert d.open_id() == 0
+    assert !d.nudge(true)
+}
+
+test "nothing can be searched or opened before the compaction" {
+    let d = Dig.new()
+    assert !d.find("discount")
+    assert !d.fall(117)
+    assert !d.nudge(true)
+    assert d.compact()
+    assert !d.compact()
+    assert !d.fall(117)
+}
+
+test "a fall lands, the line comes back, and then the question is solved" {
+    let d = packed()
+    assert d.lost
+    assert !d.solved
+    assert d.fall(117)
+    assert !d.fall(117)
+    let seen = run(mut d, 5000)
+    assert seen == [Happened.Landed, Happened.Returned]
+    assert d.depth() == d.goal()
+    assert d.lit() == 2.0
+    assert d.solved
+}
+
+test "another entry does not solve it" {
+    let d = packed()
+    let _ = d.fall(58)
+    let _ = run(mut d, 5000)
+    assert d.back
+    assert !d.solved
+}
+
+test "steps between entries reach the answer from its neighbour" {
+    let d = packed()
+    let _ = d.fall(108)
+    assert !d.nudge(false)
+    let _ = run(mut d, 5000)
+    assert d.nudge(false)
+    let _ = run(mut d, 1000)
+    assert d.open_id() == ANSWER
+    assert d.solved
+}
+
+test "a new goal in the middle of a fall takes over without a jump" {
+    let d = packed()
+    let _ = d.fall(58)
+    let _ = run(mut d, 700)
+    let at = d.depth()
+    assert d.fall(210)
+    assert std.f32.abs(d.depth() - at) < 0.001
+    let _ = run(mut d, 5000)
+    assert d.open_id() == 210
+    d.surface()
+    let _ = run(mut d, 2000)
+    assert d.depth() == SUNK
+}
+
+test "pages of matches go round" {
+    let d = packed()
+    let _ = d.find("discount")
+    assert d.more()
+    assert d.first == PAGE
+    assert d.more()
+    assert d.first == 0
+    let _ = d.find("subtotal tax")
+    assert !d.more()
+}

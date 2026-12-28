@@ -1,46 +1,217 @@
-/// Placeholder for scene 6. See `ENGINE.md` for the contract. Its agent replaces this file.
+/// The scene around the dig: the clock, what the visitor does, and what the line shows of it.
 namespace recall
 
 @derive(Copy, Eq, Show)
 pub enum Msg {
+    Compact
+    Typed
+    Sent
+    /// Searches for a word that this demo suggests.
+    Try(u32)
+    More
+    /// Falls to the entry with this number.
+    Fall(u32)
+    Older
+    Newer
+    /// Back to the current context.
+    Surface
+    Again
     Move
     Down
 }
 
-@derive(Copy)
 pub struct State {
     pub tick: kit.Ticker
+    pub dig: Dig
+    pub shaft: Shaft
+    /// What is in the search field.
+    pub draft: str
+    /// The entry number that the depth gauge shows.
+    pub gauge: i32
+    pub measure: f32
+    pub dirty: bool
+    pub calm: bool
 }
 
-pub fn new(_init: str) -> State { State { tick: kit.Ticker.new() } }
+priv const REQ_PLACE: u32 = 20
+/// How far down the line lives after the compaction.
+priv const CUT: f32 = 0.44
+
+pub const TRY: [str; 3] = ["discount", "coupon", "tax"]
+
+pub fn new(_init: str) -> State {
+    State {
+        tick: kit.Ticker.new(), dig: Dig.new(), shaft: Shaft.new(), draft: "", gauge: 0, measure: 0.0, dirty: true,
+        calm: false,
+    }
+}
 
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
-    s.tick.start(mut cmds, "#recall")
-    // Shows what the line can do here, until the scene drives it.
-    kit.line_set(mut cmds, .Recall, .Resume(0.6))
+    s.tick.start(mut cmds, "#recall-pit")
+    kit.line_set(mut cmds, .Recall, .Idle)
+    place(mut cmds)
 }
 
-pub fn on(mut _s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+priv fn place(mut cmds: web.Cmds<Msg>) { cmds.measure_all(REQ_PLACE, "#recall-gl, #ln-recall-2") }
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
     match msg {
-        .Move => kit.pointer_send(mut cmds, ev, false),
-        .Down => kit.pointer_send(mut cmds, ev, true),
+        .Move => {
+            kit.pointer_send(mut cmds, ev, false)
+            return false
+        }
+        .Down => {
+            kit.pointer_send(mut cmds, ev, true)
+            return false
+        }
+        .Typed => {
+            s.draft = ev.value.clone()
+            s.dirty = true
+            if s.shaft.up { let _ = s.dig.find(ev.value) }
+            return true
+        }
+        _ => {}
     }
-    false
+    // The server is down: nothing can be read.
+    if !s.shaft.up { return false }
+    s.dirty = true
+    match msg {
+        .Compact => {
+            if !s.dig.compact() { return false }
+            kit.line_set(mut cmds, .Recall, .Working)
+            kit.line_pulse(mut cmds, .Recall)
+            // The button goes away.
+            cmds.focus_sel_no_scroll("#recall-top")
+            // The shaft must be in view for what comes now.
+            cmds.scroll_to_sel("#recall-top", !s.calm)
+            true
+        }
+        .Sent => {
+            let q = s.draft.clone()
+            s.dig.find(q)
+        }
+        .Try(i) => {
+            if i.to_u64() >= TRY.len() { return false }
+            s.draft = TRY[i.to_u64()].clone()
+            let q = s.draft.clone()
+            let ok = s.dig.find(q)
+            // The word that was pressed is gone.
+            if ok { cmds.focus_sel_no_scroll("#recall-hits button") }
+            ok
+        }
+        .More => s.dig.more(),
+        .Fall(id) => {
+            if !s.dig.fall(id) { return false }
+            kit.line_pulse(mut cmds, .Recall)
+            cmds.focus_sel_no_scroll("#recall-pit")
+            true
+        }
+        .Older => s.dig.nudge(true),
+        .Newer => s.dig.nudge(false),
+        .Surface => {
+            if s.dig.open < 0 { return false }
+            s.dig.surface()
+            cmds.focus_sel_no_scroll("#recall-query")
+            true
+        }
+        .Again => {
+            if s.dig.phase != .Packed { return false }
+            s.dig = Dig.new()
+            s.draft = ""
+            s.gauge = 0
+            kit.line_set(mut cmds, .Recall, .Idle)
+            cmds.focus_sel_no_scroll("#recall-top")
+            true
+        }
+        _ => false,
+    }
 }
 
 pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
-    let _ = s.tick.on_host(ev, mut cmds)
+    match s.tick.on_host(ev, mut cmds) {
+        .Frame(dt) => {
+            let dpr: f32 = if ev is .Frame(_, fe) { fe.dpr.to_f32() } else { 1.0 }
+            return frame(mut s, dt, dpr, mut cmds)
+        }
+        .View => {
+            s.dirty = true
+            place(mut cmds)
+            return false
+        }
+        .Other => {}
+    }
+    match ev {
+        .MeasureAll(id, raw) => {
+            if id == REQ_PLACE {
+                let w = s.shaft.w
+                s.shaft.place(raw)
+                if w != s.shaft.w { s.dirty = true }
+            }
+            return false
+        }
+        .GpuContextLost(_, _) => {
+            s.shaft.ready = false
+            s.dirty = true
+            return false
+        }
+        _ => {}
+    }
+    if kit.Bus.of(ev) is .Some(b) {
+        s.dirty = true
+        match b {
+            .Theme { theme, .. } => s.shaft.theme = theme,
+            .Server { up, .. } => s.shaft.up = up,
+            _ => {}
+        }
+    }
     false
 }
 
-pub fn draw(_s: State, mut v: web.View<Msg>) {
-    kit.scene(mut v, .Recall, .Move, .Down) { v =>
-        kit.anchor(mut v, .Recall, 0)
-        kit.anchor(mut v, .Recall, 1)
-        kit.anchor(mut v, .Recall, 2)
-        v.div { v =>
-            v.class("wrap")
-            kit.title(mut v, .Recall, "Total Recall")
+/// A number for the style sheet, with 3 decimals.
+pub fn css_number(x: f32) -> str {
+    let k = std.f32.round(std.f32.abs(x) * 1000.0).to_u32()
+    let whole = k / 1000
+    let part = k % 1000
+    let zeros = if part < 10 { "00" } else if part < 100 { "0" } else { "" }
+    let sign = if x < 0.0 { "-" } else { "" }
+    "$sign$whole.$zeros$part"
+}
+
+priv fn frame(mut s: State, dt: f32, dpr: f32, mut cmds: web.Cmds<Msg>) -> bool {
+    s.calm = s.tick.calm()
+    s.measure -= dt
+    if s.measure <= 0.0 {
+        s.measure = 400.0
+        place(mut cmds)
+    }
+    let changed = false
+    let moving = s.dig.moving()
+    if s.shaft.up {
+        for h in s.dig.step(dt) {
+            changed = true
+            match h {
+                .Packed => kit.line_set(mut cmds, .Recall, .Resume(CUT)),
+                .Returned => {
+                    s.shaft.flash = 1.0
+                    if s.dig.open_id() == ANSWER { kit.line_set(mut cmds, .Recall, .Working) }
+                    kit.line_pulse(mut cmds, .Recall)
+                }
+                _ => {}
+            }
         }
     }
+    // With less motion the eye is there at once.
+    let cam = if s.calm { s.dig.goal() } else { s.dig.depth() }
+    let g = std.f32.round(cam).to_i32()
+    if g != s.gauge {
+        s.gauge = g
+        changed = true
+    }
+    let light = s.shaft.step(s.dig, dt, s.calm)
+    if !s.calm || moving || light || changed || s.dirty {
+        s.dirty = false
+        cmds.set_style_sel("#recall-rail", "--cam", css_number(cam))
+        s.shaft.paint(s.dig, cam, s.calm, dpr, mut cmds)
+    }
+    changed
 }
