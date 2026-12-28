@@ -1,46 +1,275 @@
-/// Placeholder for scene 8. See `ENGINE.md` for the contract. Its agent replaces this file.
+/// The launcher: what is typed, what is chosen, and the vignette that plays for it.
 namespace more
 
 @derive(Copy, Eq, Show)
 pub enum Msg {
     Move
     Down
+    Typed
+    Focus
+    Key
+    Scrolled
+    Pick(u32)
+    /// The visitor answers a vignette that waits.
+    Reply(bool)
+    /// From the empty result to the extensions.
+    Write
 }
 
-@derive(Copy)
 pub struct State {
     pub tick: kit.Ticker
+    pub query: str
+    pub hits: Vec<Hit>
+    /// The chosen row of `hits`.
+    pub pick: u64
+    pub play: Play
+    /// Nobody has touched the scene: it goes through the features by itself.
+    pub auto: bool
+    /// Milliseconds since the vignette ended or began to wait.
+    pub rest: f32
+    /// WebAssembly runs. Without it, the list shows every feature with its description.
+    pub live: bool
+    /// A touch screen: its keyboard opens only after a tap in the field.
+    pub coarse: bool
+    /// The visitor works in this scene now, so Ctrl/⌘+K is ours.
+    pub used: bool
+    pub up: bool
+    pub told: kit.LineState
+    pub scroll: f32
+    pub height: f32
+    /// Where the list must scroll to, and a flag that makes the same place a new value.
+    pub goto: f32
+    pub flip: bool
 }
 
-pub fn new(_init: str) -> State { State { tick: kit.Ticker.new() } }
+priv const REQ_COARSE: u32 = 10
+priv const REQ_KEYS: u32 = 11
+priv const REQ_LIST: u32 = 12
+
+/// The height of a row in the list. `css.blood` has the same number.
+pub const ROW: f32 = 56.0
+/// How long a vignette rests before the next one, while nobody has touched the scene.
+priv const REST_MS: f32 = 2400.0
+
+pub fn new(_init: str) -> State {
+    let play = Play.new(.Until, 1)
+    // The HTML of the build shows the end of the first vignette.
+    play.t = Feature.Until.length()
+    State {
+        tick: kit.Ticker.new(), query: "", hits: search(""), pick: 0, play, auto: true, rest: 0.0, live: false, coarse: false,
+        used: false, up: true, told: .Idle, scroll: 0.0, height: 400.0, goto: 0.0, flip: false,
+    }
+}
 
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
     s.tick.start(mut cmds, "#more")
-    // Shows what the line can do here, until the scene drives it.
-    kit.line_set(mut cmds, .More, .Working)
+    cmds.match_media(REQ_COARSE, "(pointer: coarse)")
+    cmds.subscribe(REQ_KEYS, "keydown")
+    s.play = Play.new(.Until, 2)
 }
 
-pub fn on(mut _s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+/// Tells the line what the vignette does, when it changes.
+priv fn tell(mut s: State, mut cmds: web.Cmds<Msg>) {
+    let now = s.play.line()
+    if now != s.told {
+        s.told = now
+        kit.line_set(mut cmds, .More, now)
+    }
+}
+
+/// Plays the feature of row `i` from the start, and keeps the row in sight.
+priv fn choose(mut s: State, i: u64, mut cmds: web.Cmds<Msg>) {
+    if i >= s.hits.len() { return }
+    s.pick = i
+    s.play = Play.new(s.hits[i].f, s.play.n + 1)
+    s.rest = 0.0
+    reveal(mut s)
+    tell(mut s, mut cmds)
+}
+
+/// Scrolls the list no more than it needs, so that the chosen row and a part of its neighbour show.
+pub fn reveal(mut s: State) {
+    let top = s.pick.to_f32() * ROW
+    let edge = ROW * 0.6
+    let to = s.scroll
+    if top + ROW + edge > s.scroll + s.height { to = top + ROW + edge - s.height }
+    if top - edge < to { to = std.f32.max(top - edge, 0.0) }
+    let end = std.f32.max(s.hits.len().to_f32() * ROW - s.height + 16.0, 0.0)
+    to = std.f32.min(to, end)
+    if std.f32.abs(to - s.scroll) < 0.5 { return }
+    s.goto = to
+    s.scroll = to
+    s.flip = !s.flip
+}
+
+/// The visitor is here: the scene stops to change by itself.
+priv fn take(mut s: State) {
+    s.auto = false
+    s.used = true
+}
+
+priv fn find(mut s: State, query: str, mut cmds: web.Cmds<Msg>) {
+    s.query = query.clone()
+    s.hits = search(query)
+    s.pick = 0
+    s.scroll = 0.0
+    s.goto = 0.0
+    s.flip = !s.flip
+    if s.hits.is_empty() { return }
+    if query.trim().is_empty() {
+        // Nothing to look for: the chosen feature stays chosen.
+        s.pick = s.play.f.index()
+        reveal(mut s)
+        return
+    }
+    if s.hits[0].f != s.play.f { choose(mut s, 0, mut cmds) }
+}
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
     match msg {
-        .Move => kit.pointer_send(mut cmds, ev, false),
-        .Down => kit.pointer_send(mut cmds, ev, true),
+        .Move => {
+            kit.pointer_send(mut cmds, ev, false)
+            false
+        }
+        .Down => {
+            s.used = true
+            kit.pointer_send(mut cmds, ev, true)
+            false
+        }
+        .Scrolled => {
+            let e = web.ScrollEvent.parse(ev.value)
+            s.scroll = e.top.to_f32()
+            false
+        }
+        .Focus => {
+            take(mut s)
+            true
+        }
+        .Typed => {
+            take(mut s)
+            find(mut s, ev.value, mut cmds)
+            true
+        }
+        .Pick(i) => {
+            take(mut s)
+            choose(mut s, i.to_u64(), mut cmds)
+            if !s.coarse { cmds.focus_sel_no_scroll("#mo-input") }
+            true
+        }
+        .Reply(yes) => {
+            take(mut s)
+            if !s.up || !s.play.reply(if yes { .Yes } else { .No }) { return false }
+            s.rest = 0.0
+            kit.line_pulse(mut cmds, .More)
+            tell(mut s, mut cmds)
+            // The buttons go away. The keys must still work.
+            if !s.coarse { cmds.focus_sel_no_scroll("#mo-input") }
+            true
+        }
+        .Write => {
+            take(mut s)
+            find(mut s, "", mut cmds)
+            choose(mut s, Feature.Extensions.index(), mut cmds)
+            if !s.coarse { cmds.focus_sel_no_scroll("#mo-input") }
+            true
+        }
+        .Key => key(mut s, web.KeyEvent.parse(ev.value), mut cmds),
+    }
+}
+
+/// The keys of the product's launcher.
+priv fn key(mut s: State, k: web.KeyEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    if k.composing { return false }
+    let ctrl = k.mods == web.MOD_CTRL
+    if k.mods != 0 && !ctrl { return false }
+    let n = s.hits.len()
+    let by: u64 = if k.key == "ArrowDown" || (ctrl && (k.key == "n" || k.key == "j")) {
+        1
+    } else if k.key == "ArrowUp" || (ctrl && k.key == "p") {
+        std.num.max(n, 1) - 1
+    } else if k.key == "PageDown" && !ctrl {
+        5
+    } else if k.key == "PageUp" && !ctrl {
+        std.num.max(n, 1) * 5 - 5
+    } else {
+        0
+    }
+    if by > 0 {
+        cmds.prevent_default()
+        take(mut s)
+        if n > 0 { choose(mut s, (s.pick + by) % n, mut cmds) }
+        return true
+    }
+    if ctrl { return false }
+    if k.key == "Enter" && !k.repeat {
+        cmds.prevent_default()
+        take(mut s)
+        if n == 0 { return on(mut s, .Write, web.Event.empty(), mut cmds) }
+        choose(mut s, s.pick, mut cmds)
+        return true
+    }
+    if k.key == "Escape" && !s.query.is_empty() {
+        cmds.prevent_default()
+        find(mut s, "", mut cmds)
+        return true
     }
     false
 }
 
 pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
-    let _ = s.tick.on_host(ev, mut cmds)
+    match s.tick.on_host(ev, mut cmds) {
+        .Frame(dt) => {
+            let ms = s.tick.every(dt, 50.0)
+            if ms == 0.0 || !s.up { return false }
+            return advance(mut s, ms, mut cmds)
+        }
+        .View => {
+            if !s.tick.on_screen() { s.used = false }
+            cmds.measure(REQ_LIST, "#mo-list")
+            let first = !s.live
+            s.live = true
+            return first
+        }
+        .Other => {}
+    }
+    match ev {
+        .Measure(id, r) => {
+            if id == REQ_LIST && r.height > 0.0 { s.height = r.height.to_f32() }
+            return false
+        }
+        .Media(id, on) => {
+            if id == REQ_COARSE { s.coarse = on }
+            return false
+        }
+        .WindowKey(id, k) => {
+            // Only while the visitor works in this scene. Everywhere else the key stays the browser's.
+            let ours = k.mods == web.MOD_CTRL || k.mods == web.MOD_META
+            if id != REQ_KEYS || !ours || (k.key != "k" && k.key != "K") || !s.used || !s.tick.on_screen() { return false }
+            cmds.prevent_default()
+            take(mut s)
+            cmds.focus_sel_no_scroll("#mo-input")
+            return true
+        }
+        _ => {}
+    }
+    if kit.Bus.of(ev) is .Some(b) && b is .Server { up, .. } {
+        s.up = up
+        return true
+    }
     false
 }
 
-pub fn draw(_s: State, mut v: web.View<Msg>) {
-    kit.scene(mut v, .More, .Move, .Down) { v =>
-        kit.anchor(mut v, .More, 0)
-        kit.anchor(mut v, .More, 1)
-        kit.anchor(mut v, .More, 2)
-        v.div { v =>
-            v.class("wrap")
-            kit.title(mut v, .More, "And the rest")
-        }
+priv fn advance(mut s: State, ms: f32, mut cmds: web.Cmds<Msg>) -> bool {
+    if s.play.done() || s.play.holds() {
+        tell(mut s, mut cmds)
+        // With less motion, nothing changes by itself.
+        if !s.auto || s.tick.calm() { return false }
+        s.rest += ms
+        if s.rest < REST_MS { return false }
+        choose(mut s, s.play.f.next().index(), mut cmds)
+        return true
     }
+    if s.play.step(ms) { kit.line_pulse(mut cmds, .More) }
+    tell(mut s, mut cmds)
+    true
 }

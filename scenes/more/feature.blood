@@ -1,0 +1,243 @@
+/// The features that the launcher finds. Each fact is from `pi-pocket/docs/features.md`. No drawing here.
+namespace more
+
+@derive(Copy, Eq, Show)
+pub enum Feature {
+    Until
+    Relay
+    Schedule
+    Priority
+    Forks
+    Background
+    Browser
+    Watch
+    Pip
+    Worktrees
+    Changes
+    Artifacts
+    Memory
+    Dictation
+    Assistant
+    Pulse
+    Extensions
+}
+
+pub const COUNT: u64 = 17
+
+pub fn Feature.at(i: u64) -> Option<Feature> {
+    match i {
+        0 => .Some(.Until),
+        1 => .Some(.Relay),
+        2 => .Some(.Schedule),
+        3 => .Some(.Priority),
+        4 => .Some(.Forks),
+        5 => .Some(.Background),
+        6 => .Some(.Browser),
+        7 => .Some(.Watch),
+        8 => .Some(.Pip),
+        9 => .Some(.Worktrees),
+        10 => .Some(.Changes),
+        11 => .Some(.Artifacts),
+        12 => .Some(.Memory),
+        13 => .Some(.Dictation),
+        14 => .Some(.Assistant),
+        15 => .Some(.Pulse),
+        16 => .Some(.Extensions),
+        _ => .None,
+    }
+}
+
+pub fn Feature.index(f: Feature) -> u64 {
+    for i in 0..COUNT { if Feature.at(i) is .Some(g) && g == f { return i } }
+    0
+}
+
+/// The feature after this one, and the first after the last.
+pub fn Feature.next(f: Feature) -> Feature { Feature.at((f.index() + 1) % COUNT) ?? Feature.Until }
+
+/// The product's name of it.
+pub fn Feature.name(f: Feature) -> str {
+    match f {
+        .Until => "Done when",
+        .Relay => "Relay",
+        .Schedule => "Scheduled messages",
+        .Priority => "Priority",
+        .Forks => "Forks",
+        .Background => "Background jobs",
+        .Browser => "Built-in browser",
+        .Watch => "Pull request watch",
+        .Pip => "PiP",
+        .Worktrees => "Worktrees",
+        .Changes => "Changes",
+        .Artifacts => "Artifacts",
+        .Memory => "Memory",
+        .Dictation => "Dictation",
+        .Assistant => "Assistant mode",
+        .Pulse => "Pulse Nano",
+        .Extensions => "Extensions",
+    }
+}
+
+/// The line under the name in the list.
+pub fn Feature.detail(f: Feature) -> str {
+    match f {
+        .Until => "/until a command passes",
+        .Relay => "Telegram, Slack, Discord, Matrix",
+        .Schedule => "/schedule a message for later",
+        .Priority => "sessions by what needs you",
+        .Forks => "go on from any reply",
+        .Background => "long commands, no waiting",
+        .Browser => "Chromium that you watch together",
+        .Watch => "/watch until it is merged",
+        .Pip => "an assistant over every session",
+        .Worktrees => "a branch for each session",
+        .Changes => "review the diff, file by file",
+        .Artifacts => "pages Pi makes, in versions",
+        .Memory => "lessons that you approve",
+        .Dictation => "talk into the message box",
+        .Assistant => "hold a key and ask out loud",
+        .Pulse => "a classifier on your own CPU",
+        .Extensions => "write your own, turn it on",
+    }
+}
+
+/// One or two sentences for the stage, and for the page without WebAssembly.
+pub fn Feature.about(f: Feature) -> str {
+    match f {
+        .Until => "Pi runs your check after each answer. While it fails, Pi reads the output and goes on, for five checks at most.",
+        .Relay => "A chat message reaches a session as fenced data, and Pi’s reply goes back to the chat. No public address is needed.",
+        .Schedule => "Pi gets the message at its time, even with nobody watching. A restart does not lose it, and it is never sent twice.",
+        .Priority => "The session list, sorted by what each one asks of you. A call that waits for approval goes to the top.",
+        .Forks => "Fork from any reply. The new session has everything up to that point, and the original stays as it is.",
+        .Background => "Pi starts a build or a dev server and carries on. When the command ends, Pi gets its exit code and its last output.",
+        .Browser => "A real Chromium page runs on your computer. Pi opens it, clicks and reads it while everyone in the session watches.",
+        .Watch => "Failed checks, conflicts and new reviews on GitHub reach Pi in the session, until the pull request is merged or closed.",
+        .Pip => "Pi in Pocket looks after your other sessions. It starts them, follows them, and tells you what came of it.",
+        .Worktrees => "A session can have a git worktree of its own. Several work on one repository, each in its own files.",
+        .Changes => "Every uncommitted change as one review, on a phone too. Mark a file as viewed, and it folds until its diff changes.",
+        .Artifacts => "Pi publishes HTML pages, Markdown and SVG beside the chat. Each update is a new version.",
+        .Memory => "Pi proposes a short lesson for later sessions. Nothing counts until you approve it.",
+        .Dictation => "Your words show up as they are heard. It never sends by itself: you read them, and you send.",
+        .Assistant => "Hold the shortcut, talk, and let go. PiP answers over whatever is open.",
+        .Pulse => "A small local model sorts relay messages, labels run outcomes and more, with no cloud calls.",
+        .Extensions => "One TypeScript file adds tools for Pi and commands for you. A new one stays off until you turn it on.",
+    }
+}
+
+/// How it comes with a new install.
+pub fn Feature.origin(f: Feature) -> str {
+    match f {
+        .Priority => "Built in.",
+        .Forks => "Built in.",
+        .Worktrees => "Built in. A worktree keeps files apart. It is not a sandbox.",
+        .Changes => "Built in.",
+        .Dictation => "Built in, where the browser has speech recognition. Hush, an extension, does it on your server.",
+        .Assistant => "Needs PiP and Hush. Both are extensions, and off in a new install.",
+        .Pulse => "Experimental, and off until you set it up.",
+        .Extensions => "In a new install, all but the update check start off.",
+        _ => "An extension. Off in a new install.",
+    }
+}
+
+/// Other words that people type for it.
+priv fn Feature.words(f: Feature) -> str {
+    match f {
+        .Until => "until goal test loop check",
+        .Relay => "chat bot connector rss feed",
+        .Schedule => "timer cron remind later repeat",
+        .Priority => "needs you ready to read working quiet sidebar inbox",
+        .Forks => "branch copy retry again",
+        .Background => "tasks dev server build watcher",
+        .Browser => "web page click screenshot",
+        .Watch => "github pr ci checks",
+        .Pip => "pi in pocket orb",
+        .Worktrees => "git parallel",
+        .Changes => "git files",
+        .Artifacts => "html demo chart",
+        .Memory => "remember preference",
+        .Dictation => "voice mic speech",
+        .Assistant => "voice hands free pip",
+        .Pulse => "local model triage spam",
+        .Extensions => "plugin drop-in tool typescript",
+    }
+}
+
+// ── Search ──────────────────────────────────────────────────────────────────
+
+/// How far a letter that does not begin a word may be from the one before it.
+priv const MAX_GAP: u64 = 3
+
+pub struct Match {
+    pub score: f32
+    /// The matched places, as bytes of the text.
+    pub hits: Vec<u64>
+}
+
+priv fn low(b: u8) -> u8 { if b >= 'A' && b <= 'Z' { b + 32 } else { b } }
+
+priv fn starts_word(t: str, i: u64) -> bool {
+    if i == 0 { return true }
+    let b = t.byte(i - 1)
+    b == ' ' || b == '/' || b == '.' || b == '_' || b == '-'
+}
+
+/// Pi Pocket's own rule (`web/launcher.js`): a plain match is best. Else the letters must come in order, and each one
+/// begins a word or is close to the one before it.
+pub fn fuzzy(text: str, query: str) -> Option<Match> {
+    let hits: Vec<u64> = []
+    let n = text.len()
+    let q = query.len()
+    if q == 0 { return .Some(Match { score: 0.0, hits }) }
+    if q <= n {
+        for at in 0..n - q + 1 {
+            let same = for k in 0..q { if low(text.byte(at + k)) != low(query.byte(k)) { break false } } else { true }
+            if !same { continue }
+            for k in 0..q { hits.push(at + k) }
+            let bonus: f32 = if starts_word(text, at) { 30.0 } else { 0.0 }
+            return .Some(Match { score: 100.0 + q.to_f32() * 4.0 - at.to_f32() + bonus, hits })
+        }
+    }
+    let score: f32 = 0.0
+    let from: u64 = 0
+    for k in 0..q {
+        let c = low(query.byte(k))
+        if c == ' ' { continue }
+        let at = from
+        while at < n && low(text.byte(at)) != c { at += 1 }
+        if at >= n { return .None }
+        let start = starts_word(text, at)
+        let run = hits.len() > 0 && at == from
+        if hits.len() > 0 && !start && at - from > MAX_GAP { return .None }
+        score += 1.0 + (if run { 5.0 } else { 0.0 }) + (if start { 8.0 } else { 0.0 }) - std.f32.min((at - from).to_f32(), 10.0) * 0.3
+        hits.push(at)
+        from = at + 1
+    }
+    .Some(Match { score, hits })
+}
+
+/// One line of the result list.
+@derive(Eq, Show)
+pub struct Hit {
+    pub f: Feature
+    pub score: f32
+    /// Matched letters of the name.
+    pub hits: Vec<u64>
+}
+
+/// The features that match, best first. All of them, in their own order, for an empty query.
+pub fn search(query: str) -> Vec<Hit> {
+    let q = query.trim()
+    let out: Vec<Hit> = []
+    for i in 0..COUNT {
+        let .Some(f) = Feature.at(i) else { continue }
+        let name = f.name()
+        let text = "$name ${f.detail()} ${f.words()}"
+        let .Some(m) = fuzzy(text, q) else { continue }
+        let hits: Vec<u64> = []
+        for h in m.hits { if h < name.len() { hits.push(h) } }
+        let to = out.len()
+        while to > 0 && out[to - 1].score < m.score { to -= 1 }
+        out.insert(to, Hit { f, score: m.score, hits: move hits }) ?? return out
+    }
+    out
+}

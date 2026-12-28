@@ -1,0 +1,218 @@
+/// The launcher on one side, and the stage with the words of the chosen feature on the other.
+namespace more
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    kit.scene(mut v, .More, .Move, .Down) { v =>
+        kit.anchor(mut v, .More, 0)
+        v.div { v =>
+            v.class("wrap mo-grid")
+            v.div { v =>
+                v.class("mo-head")
+                kit.anchor(mut v, .More, 1)
+                kit.title(mut v, .More, "What else does it do?")
+            }
+            say(s, mut v)
+            v.div { v =>
+                v.class(if s.up { "mo-stage" } else { "mo-stage is-off" })
+                v.role("group")
+                let name = s.play.f.name()
+                v.aria_label("A demo of $name")
+                kit.anchor(mut v, .More, 3)
+                kit.anchor(mut v, .More, 4)
+                stage(s, mut v)
+            }
+            launcher(s, mut v)
+        }
+        kit.anchor(mut v, .More, 5)
+        kit.anchor(mut v, .More, 6)
+    }
+}
+
+priv fn say(s: State, mut v: web.View<Msg>) {
+    let f = s.play.f
+    let i = f.index()
+    v.div { v =>
+        v.class("mo-say")
+        kit.anchor(mut v, .More, 2)
+        v.div { v =>
+            v.key("f$i")
+            v.class("mo-say-in")
+            v.h3 { v => v.text(f.name()) }
+            v.p { v =>
+                v.class("mo-about")
+                v.text(f.about())
+            }
+            v.p { v =>
+                v.class("demo-note")
+                v.text("${f.origin()} This is a demo, and time runs faster here.")
+            }
+        }
+    }
+}
+
+// ── The launcher ────────────────────────────────────────────────────────────
+
+priv fn launcher(s: State, mut v: web.View<Msg>) {
+    let total = s.hits.len()
+    v.div { v =>
+        v.class(if s.live { "mo-launcher" } else { "mo-launcher is-page" })
+        v.on_keydown(.Key)
+        v.div { v =>
+            v.class("mo-field")
+            v.span { v =>
+                v.class("mo-prompt")
+                kit.icon(mut v, .Chevron)
+            }
+            v.input { v =>
+                v.id("mo-input")
+                v.type_attr("text")
+                v.attr("autocomplete", "off")
+                v.attr("autocapitalize", "none")
+                v.attr("spellcheck", "false")
+                v.attr("enterkeyhint", "go")
+                v.attr("maxlength", "40")
+                v.role("combobox")
+                v.aria("expanded", "true")
+                v.aria("autocomplete", "list")
+                v.aria("controls", "mo-list")
+                if total > 0 { let k = s.hits[s.pick].f.index(); v.aria("activedescendant", "mo-r-$k") }
+                v.aria_label("Search the features")
+                v.placeholder(hint(s))
+                v.value_prop(s.query)
+                v.on_input(.Typed)
+                v.on_focus(.Focus)
+            }
+            v.span { v =>
+                v.class("mo-keys")
+                v.aria_hidden()
+                v.el("kbd") { v => v.text("↑") }
+                v.el("kbd") { v => v.text("↓") }
+            }
+        }
+        if total == 0 {
+            nothing(s, mut v)
+        } else {
+            v.div { v =>
+                v.key("list")
+                v.id("mo-list")
+                v.class("mo-list")
+                v.role("listbox")
+                v.aria_label("Features")
+                v.on_scroll(.Scrolled)
+                if s.live {
+                    // A space at the end makes the same place a new value, so the list goes there again.
+                    let y = std.f32.round(s.goto).to_u32()
+                    v.prop_str("scrollTop", if s.flip { "$y " } else { "$y" })
+                }
+                for i in 0..total { row(s, i, mut v) }
+            }
+        }
+        v.p { v =>
+            v.class("mo-count")
+            v.role("status")
+            v.text(if s.query.trim().is_empty() { "$COUNT features" } else if total == 0 { "No results" } else { "$total of $COUNT features" })
+        }
+    }
+}
+
+/// While nobody types, the field writes the name of what plays.
+pub fn hint(s: State) -> str {
+    if !s.auto || !s.live { return "Type what you need…" }
+    let name = s.play.f.name()
+    let n = std.num.min((s.play.t / 55.0).to_u64(), name.len())
+    if n == 0 { return " " }
+    name[0..n].clone()
+}
+
+priv fn row(s: State, i: u64, mut v: web.View<Msg>) {
+    let f = s.hits[i].f
+    let id = f.index()
+    let on = i == s.pick
+    let n = i.to_u32()
+    v.div { v =>
+        v.key("r$id")
+        v.id("mo-r-$id")
+        v.class(if on { "mo-row is-on" } else { "mo-row" })
+        v.role("option")
+        v.aria("selected", if on { "true" } else { "false" })
+        v.on_click(.Pick(n))
+        v.span { v =>
+            v.class("mo-tile")
+            glyph(mut v, f)
+        }
+        v.span { v =>
+            v.class("mo-main")
+            v.strong { v => marked(f.name(), s.hits[i].hits, mut v) }
+            v.span { v => v.text(f.detail()) }
+        }
+        if !s.live {
+            v.span { v =>
+                v.class("mo-long")
+                v.text(f.about())
+            }
+        }
+    }
+}
+
+/// A name with the matched letters marked.
+priv fn marked(name: str, hits: Vec<u64>, mut v: web.View<Msg>) {
+    let i: u64 = 0
+    let n = name.len()
+    while i < n {
+        let on = hits.contains(i)
+        let to = i + 1
+        while to < n && hits.contains(to) == on { to += 1 }
+        let part = name[i..to].clone()
+        if on { v.el("mark") { v => v.text(part) } } else { v.span { v => v.text(part) } }
+        i = to
+    }
+}
+
+priv fn nothing(s: State, mut v: web.View<Msg>) {
+    let q = s.query.trim()
+    v.div { v =>
+        v.key("none")
+        v.class("mo-none")
+        v.strong { v => v.text("Pi Pocket has no “$q”. Yet.") }
+        v.p { v =>
+            v.text("One TypeScript file in ")
+            v.code { v => v.text("~/.pi-pocket/extensions/") }
+            v.text(" can add it.")
+        }
+        kit.button(mut v, .Quiet, .Write) { v =>
+            glyph(mut v, .Extensions)
+            v.text("See how")
+        }
+    }
+}
+
+/// Icons of the features, in the style of the engine's.
+pub fn glyph(mut v: web.View<Msg>, f: Feature) {
+    v.svg("0 0 24 24") { v =>
+        v.class("ico")
+        v.aria_hidden()
+        v.svg_el("path") { v => v.attr("d", path_of(f)) }
+    }
+}
+
+priv fn path_of(f: Feature) -> str {
+    match f {
+        .Until => "M4 12a8 8 0 1 1 3 6.200M4 20v-5h5M9 12l2.500 2.500L16 9.500",
+        .Relay => "M4 5h11v8H9l-3 3v-3H4zM18 9h2v9h-2v2.500L15.500 18H11",
+        .Schedule => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.500V12l3 2",
+        .Priority => "M4 6h16M4 12h11M4 18h6M19 11v8M16 16l3 3 3-3",
+        .Forks => "M6 4v16M6 13c0-4 12-2 12-9M14 7l4-4 4 4",
+        .Background => "M3 5h18v14H3zM7 10l3 2.500L7 15M13 15h4",
+        .Browser => "M3 5h18v14H3zM3 9.500h18M6 7.300h.01M9 7.300h.01",
+        .Watch => "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+        .Pip => "M3 5h18v14H3zM12 11h6v5h-6z",
+        .Worktrees => "M12 21V11M12 11L5 4M12 11l7-7M12 15V3M5 8V4h4M15 4h4v4",
+        .Changes => "M6 3h9l4 4v14H6zM9.500 11h6M12.500 8v6M9.500 17h6",
+        .Artifacts => "M12 4l9 5-9 5-9-5zM3 14l9 5 9-5",
+        .Memory => "M6 3h12v18l-6-4.500L6 21z",
+        .Dictation => "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21",
+        .Assistant => "M3 12h2M8 7v10M12 4v16M16 8v8M19 12h2",
+        .Pulse => "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+        .Extensions => "M4 4h7v7H4zM4 14h7v6H4zM14 14h6v6h-6zM17 4v7M13.500 7.500h7",
+    }
+}

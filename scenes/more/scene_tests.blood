@@ -1,7 +1,144 @@
 namespace more
 
-test "the server's HTML has the heading" {
+priv fn open(mut cmds: web.Cmds<Msg>) -> State {
+    let s = new("")
+    init(mut s, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "1,1"), mut cmds)
+    s
+}
+
+priv fn play(mut s: State, mut cmds: web.Cmds<Msg>, ms: u32) {
+    for _ in 0..ms / 50 { let _ = host(mut s, web.HostEvent.decode(1, 901, "0,50,1,1440,900,0"), mut cmds) }
+}
+
+priv fn press(mut s: State, k: str, mods: u32, mut cmds: web.Cmds<Msg>) -> bool {
+    on(mut s, .Key, web.Event { value: "$k\t$k\t$mods\t0\t0", ..web.Event.empty() }, mut cmds)
+}
+
+priv fn write(mut s: State, text: str, mut cmds: web.Cmds<Msg>) {
+    let _ = on(mut s, .Typed, web.Event { value: text.clone(), ..web.Event.empty() }, mut cmds)
+}
+
+test "it goes through the features by itself, until someone touches it" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    play(mut s, mut cmds, 7600)
+    assert s.play.f == .Relay
+    assert press(mut s, "ArrowDown", 0, mut cmds)
+    assert s.play.f == .Schedule
+    play(mut s, mut cmds, 30000)
+    assert s.play.f == .Schedule
+}
+
+test "with less motion nothing changes by itself" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    s.tick.view.reduced = true
+    play(mut s, mut cmds, 30000)
+    assert s.play.f == .Until
+}
+
+test "arrows go around, and Enter plays again" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    assert press(mut s, "ArrowUp", 0, mut cmds)
+    assert s.play.f == .Extensions
+    assert press(mut s, "ArrowDown", 0, mut cmds)
+    assert s.play.f == .Until
+    play(mut s, mut cmds, 2000)
+    assert s.play.t > 0.0
+    assert press(mut s, "Enter", 0, mut cmds)
+    assert s.play.t == 0.0
+    // Shortcuts of the browser stay with the browser.
+    assert !press(mut s, "ArrowDown", web.MOD_META, mut cmds)
+    assert !press(mut s, "a", 0, mut cmds)
+}
+
+test "typing finds, an empty result offers a way out, Escape clears" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    write(mut s, "telegram", mut cmds)
+    assert s.play.f == .Relay
+    write(mut s, "teleport", mut cmds)
+    assert s.hits.is_empty()
+    assert !press(mut s, "Tab", 0, mut cmds)
+    assert press(mut s, "ArrowDown", 0, mut cmds)
+    let v = web.View.new<Msg>()
+    draw(s, mut v)
+    assert v.render_html(.Static).contains("Pi Pocket has no “teleport”. Yet.")
+    assert press(mut s, "Enter", 0, mut cmds)
+    assert s.play.f == .Extensions
+    assert s.query == ""
+    write(mut s, "memo", mut cmds)
+    assert press(mut s, "Escape", 0, mut cmds)
+    assert s.hits.len() == COUNT
+    assert s.play.f == .Memory
+    assert s.pick == Feature.Memory.index()
+}
+
+test "Ctrl+K is ours only while the visitor works in the scene" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    let k = web.HostEvent.decode(14, REQ_KEYS, "k\tKeyK\t2\t0\t0\t0\t0\tbody")
+    assert !host(mut s, k, mut cmds)
+    let _ = on(mut s, .Down, web.Event.empty(), mut cmds)
+    assert host(mut s, k, mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(6, 900, "0,0"), mut cmds)
+    assert !host(mut s, k, mut cmds)
+}
+
+test "the chosen row stays in sight" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    s.height = 300.0
+    for _ in 0..COUNT {
+        let top = s.pick.to_f32() * ROW
+        assert top >= s.scroll
+        assert top + ROW <= s.scroll + s.height + 16.0
+        let _ = press(mut s, "ArrowDown", 0, mut cmds)
+    }
+}
+
+test "a dead server stops the show, and a late answer changes nothing" {
+    let cmds = web.Cmds.new<Msg>()
+    let s = open(mut cmds)
+    write(mut s, "memory", mut cmds)
+    play(mut s, mut cmds, 3000)
+    assert s.play.holds()
+    let _ = host(mut s, web.HostEvent.decode(15, 0, "server\n0,kill"), mut cmds)
+    assert !on(mut s, .Reply(true), web.Event.empty(), mut cmds)
+    let _ = host(mut s, web.HostEvent.decode(15, 0, "server\n1,kill"), mut cmds)
+    assert on(mut s, .Reply(false), web.Event.empty(), mut cmds)
+    assert !on(mut s, .Reply(true), web.Event.empty(), mut cmds)
+    play(mut s, mut cmds, 6000)
+    assert s.play.done()
+}
+
+test "the server's HTML has every feature with its description" {
     let v = web.View.new<Msg>()
     draw(new(""), mut v)
-    assert v.render_html(.Static).contains("<h2")
+    let html = v.render_html(.Static)
+    assert html.contains("<h2")
+    for i in 0..COUNT {
+        let .Some(f) = Feature.at(i) else { continue }
+        assert html.contains(f.name())
+        assert html.contains(f.about())
+    }
+}
+
+test "every vignette draws at every moment" {
+    let s = new("")
+    for i in 0..COUNT {
+        let .Some(f) = Feature.at(i) else { assert false; return }
+        s.play = Play.new(f, 3)
+        for a in 0..3 {
+            s.play.answer = if a == 0 { .None } else if a == 1 { .Yes } else { .No }
+            for k in 0u32..30u32 {
+                s.play.t = k.to_f32() * 200.0
+                let v = web.View.new<Msg>()
+                draw(s, mut v)
+                assert v.render_html(.Static).len() > 1000
+            }
+        }
+    }
 }

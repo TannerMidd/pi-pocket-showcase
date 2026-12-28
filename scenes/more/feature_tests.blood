@@ -1,0 +1,53 @@
+namespace more
+
+priv fn first(q: str) -> Option<Feature> {
+    let r = search(q)
+    if r.is_empty() { .None } else { .Some(r[0].f) }
+}
+
+test "each name, and each word of the tasks, finds its feature first" {
+    for i in 0..COUNT {
+        let .Some(f) = Feature.at(i) else { assert false; return }
+        assert first(f.name()) == .Some(f)
+        assert f.index() == i
+    }
+    assert first("telegram") == .Some(.Relay)
+    assert first("/until") == .Some(.Until)
+    assert first("cron") == .Some(.Schedule)
+    assert first("github") == .Some(.Watch)
+    assert first("needs you") == .Some(.Priority)
+    assert first("plugin") == .Some(.Extensions)
+    assert first("spam") == .Some(.Pulse)
+}
+
+test "letters in order match, scattered letters do not" {
+    assert first("prw") == .Some(.Watch)
+    assert first("bgjobs") == .Some(.Background)
+    assert fuzzy("fix the login loop", "files") is .None
+    assert fuzzy("Forks", "sk") is .None
+}
+
+test "a match says which letters of the name it used" {
+    let r = search("mem")
+    assert r[0].f == .Memory
+    assert r[0].hits == [0, 1, 2]
+    // A match in the hidden words marks nothing in the name.
+    let c = search("cron")
+    assert c[0].hits.is_empty()
+}
+
+test "an empty query gives every feature in order, and nonsense gives none" {
+    let r = search("   ")
+    assert r.len() == COUNT
+    for i in 0..COUNT { assert r[i].f.index() == i }
+    assert search("teleport").is_empty()
+    assert search("“ünï”").is_empty()
+}
+
+test "a new install starts with extensions off, and the words say so" {
+    let off: Vec<Feature> = [.Until, .Relay, .Schedule, .Background, .Browser, .Watch, .Pip, .Artifacts, .Memory]
+    for f in off { assert f.origin().contains("Off in a new install") }
+    assert Feature.Assistant.origin().contains("off in a new install")
+    let core: Vec<Feature> = [.Priority, .Forks, .Worktrees, .Changes]
+    for f in core { assert f.origin().starts_with("Built in") }
+}
