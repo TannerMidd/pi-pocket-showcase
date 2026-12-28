@@ -1,46 +1,257 @@
-/// Placeholder for scene 4. See `ENGINE.md` for the contract. Its agent replaces this file.
+/// The scene around the team: the clock, what the visitor does, and what the line shows of it.
 namespace swarm
 
 @derive(Copy, Eq, Show)
 pub enum Msg {
+    /// Starts the next linked session.
+    Next
+    /// Starts this one, or opens and closes it.
+    Leaf(u32)
+    Over(u32)
+    Out
+    Typed
+    Sent
+    /// Sends the message that fits the open session.
+    Hint
+    Allow(u32)
+    Deny(u32)
+    Accept
+    Again
     Move
     Down
 }
 
-@derive(Copy)
 pub struct State {
     pub tick: kit.Ticker
+    pub team: Team
+    pub tree: Tree
+    /// The open session, or -1.
+    pub open: i32
+    /// The session under the pointer, or -1.
+    pub over: i32
+    pub draft: str
+    /// The visitor started a session, so the scene starts none by itself.
+    pub touched: bool
+    /// What the line was told last.
+    pub busy: bool
+    /// Time to the next look at the layout.
+    pub measure: f32
+    /// Runs in this visit: a key that makes the rows new after "Start over".
+    pub round: u32
+    /// Reduced motion draws only when this is true.
+    pub dirty: bool
 }
 
-pub fn new(_init: str) -> State { State { tick: kit.Ticker.new() } }
+priv const REQ_PLACE: u32 = 20
+/// The first session starts by itself after this much time in view.
+priv const FIRST_MS: f32 = 1300.0
+
+pub fn new(_init: str) -> State {
+    State {
+        tick: kit.Ticker.new(), team: Team.new(), tree: Tree.new(), open: -1, over: -1, draft: "", touched: false,
+        busy: false, measure: 0.0, round: 0, dirty: true,
+    }
+}
 
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
-    s.tick.start(mut cmds, "#swarm")
-    // Shows what the line can do here, until the scene drives it.
-    kit.line_set(mut cmds, .Swarm, .Fork(5))
+    s.tick.start(mut cmds, "#swarm-tree")
+    kit.line_set(mut cmds, .Swarm, .Idle)
+    place(mut cmds)
 }
 
-pub fn on(mut _s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
-    match msg {
-        .Move => kit.pointer_send(mut cmds, ev, false),
-        .Down => kit.pointer_send(mut cmds, ev, true),
+priv fn place(mut cmds: web.Cmds<Msg>) {
+    cmds.measure_all(REQ_PLACE, "#swarm-gl, #ln-swarm-2, #ln-swarm-4, .swarm-node")
+}
+
+/// Tells the line what this scene does now.
+priv fn tell(mut s: State, mut cmds: web.Cmds<Msg>) {
+    let busy = s.team.started() > 0 && !s.team.merged()
+    if busy != s.busy {
+        s.busy = busy
+        kit.line_set(mut cmds, .Swarm, if busy { .Working } else { .Idle })
     }
-    false
+    s.dirty = true
+    s.measure = 0.0
+}
+
+priv fn start(mut s: State, i: u64, mut cmds: web.Cmds<Msg>) -> bool {
+    if !s.team.start(i) { return false }
+    s.tree.message(i)
+    kit.line_pulse(mut cmds, .Swarm)
+    tell(mut s, mut cmds)
+    true
+}
+
+priv fn send(mut s: State, text: str, mut cmds: web.Cmds<Msg>) -> bool {
+    if s.open < 0 { return false }
+    let i = s.open.to_u64()
+    if !s.team.send(i, text) { return false }
+    s.tree.message(i)
+    tell(mut s, mut cmds)
+    true
+}
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .Move => {
+            kit.pointer_send(mut cmds, ev, false)
+            return false
+        }
+        .Down => {
+            kit.pointer_send(mut cmds, ev, true)
+            return false
+        }
+        .Over(i) => {
+            s.over = i.to_i32()
+            s.dirty = true
+            return false
+        }
+        .Out => {
+            s.over = -1
+            s.dirty = true
+            return false
+        }
+        .Typed => {
+            s.draft = ev.value.clone()
+            return true
+        }
+        .Leaf(i) => {
+            s.touched = true
+            let n = i.to_i32()
+            if s.team.all[i.to_u64()].phase != .Planned {
+                s.open = if s.open == n { -1 } else { n }
+                s.draft = ""
+                tell(mut s, mut cmds)
+                return true
+            }
+        }
+        _ => {}
+    }
+    // The server is down: nobody takes a message or an answer.
+    if !s.tree.up { return false }
+    match msg {
+        .Next => {
+            s.touched = true
+            let .Some(i) = s.team.next() else { return false }
+            start(mut s, i, mut cmds)
+        }
+        .Leaf(i) => start(mut s, i.to_u64(), mut cmds),
+        .Sent => {
+            let text = s.draft.clone()
+            if !send(mut s, text, mut cmds) { return false }
+            s.draft = ""
+            true
+        }
+        .Hint => {
+            if s.open < 0 { return false }
+            let text = job(s.open.to_u64()).hint
+            send(mut s, text, mut cmds)
+        }
+        .Allow(i) => answer(mut s, i, true, mut cmds),
+        .Deny(i) => answer(mut s, i, false, mut cmds),
+        .Accept => {
+            if !s.team.accept() { return false }
+            kit.line_pulse(mut cmds, .Swarm)
+            tell(mut s, mut cmds)
+            cmds.focus_sel_no_scroll("#swarm-say")
+            true
+        }
+        .Again => {
+            s.team = Team.new()
+            for i in 0..s.tree.vines.len() {
+                let node = s.tree.vines[i].node
+                s.tree.vines[i] = Vine.new()
+                s.tree.vines[i].node = node
+                s.tree.vines[i].placed = true
+            }
+            s.open = -1
+            s.draft = ""
+            s.touched = true
+            s.round += 1
+            tell(mut s, mut cmds)
+            cmds.focus_sel_no_scroll("#swarm-next")
+            true
+        }
+        _ => false,
+    }
+}
+
+priv fn answer(mut s: State, i: u32, allow: bool, mut cmds: web.Cmds<Msg>) -> bool {
+    if !s.team.answer(i.to_u64(), allow) { return false }
+    s.tree.message(i.to_u64())
+    tell(mut s, mut cmds)
+    // The buttons go away. The session they were in keeps the focus.
+    cmds.focus_sel_no_scroll("#swarm-leaf-$i")
+    true
 }
 
 pub fn host(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
-    let _ = s.tick.on_host(ev, mut cmds)
+    match s.tick.on_host(ev, mut cmds) {
+        .Frame(dt) => {
+            let dpr: f32 = if ev is .Frame(_, fe) { fe.dpr.to_f32() } else { 1.0 }
+            return frame(mut s, dt, dpr, mut cmds)
+        }
+        .View => {
+            s.dirty = true
+            place(mut cmds)
+            return false
+        }
+        .Other => {}
+    }
+    match ev {
+        .MeasureAll(id, raw) => {
+            if id == REQ_PLACE {
+                s.tree.place(raw)
+                s.dirty = true
+            }
+            return false
+        }
+        .GpuContextLost(_, _) => {
+            s.tree.ready = false
+            s.dirty = true
+            return false
+        }
+        _ => {}
+    }
+    if kit.Bus.of(ev) is .Some(b) {
+        s.dirty = true
+        match b {
+            .Theme { theme, .. } => s.tree.theme = theme,
+            .Server { up, .. } => s.tree.up = up,
+            _ => {}
+        }
+    }
     false
 }
 
-pub fn draw(_s: State, mut v: web.View<Msg>) {
-    kit.scene(mut v, .Swarm, .Move, .Down) { v =>
-        kit.anchor(mut v, .Swarm, 0)
-        kit.anchor(mut v, .Swarm, 1)
-        kit.anchor(mut v, .Swarm, 2)
-        v.div { v =>
-            v.class("wrap")
-            kit.title(mut v, .Swarm, "The agent swarm")
-        }
+priv fn frame(mut s: State, dt: f32, dpr: f32, mut cmds: web.Cmds<Msg>) -> bool {
+    let calm = s.tick.calm()
+    s.measure -= dt
+    if s.measure <= 0.0 {
+        s.measure = 300.0
+        place(mut cmds)
     }
+    let look = if s.over >= 0 { s.over } else { s.open }
+    let changed = false
+    let ms = if s.tree.up { s.tick.every(dt, 50.0) } else { 0.0 }
+    if ms > 0.0 {
+        if !s.touched && s.tick.now > FIRST_MS && s.team.started() == 0 {
+            changed = start(mut s, 0, mut cmds)
+        }
+        for h in s.team.step(ms) {
+            changed = true
+            if h is .Reported(i) {
+                s.tree.report(i.to_u64())
+                kit.line_pulse(mut cmds, .Swarm)
+            }
+            if h is .Merged { kit.line_pulse(mut cmds, .Swarm) }
+        }
+        if changed { tell(mut s, mut cmds) }
+    }
+    if !calm || s.dirty {
+        s.dirty = false
+        s.tree.step(s.team, look, dt, calm)
+        s.tree.paint(dpr, calm, mut cmds)
+    }
+    changed
 }

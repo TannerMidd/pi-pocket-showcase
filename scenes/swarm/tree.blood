@@ -1,0 +1,377 @@
+/// The living tree: one bundle of strands for each linked session. The engine's line is the lead, and stays whole. Each
+/// branch leaves it, goes past its session, and comes back. The end of a branch is where its work is now.
+namespace swarm
+
+/// A point in the pixels of the canvas.
+@derive(Copy, Eq, Show)
+pub struct Spot {
+    pub x: f32
+    pub y: f32
+}
+
+/// How a branch looks now. Every number moves slowly to what the session says.
+@derive(Copy, Eq, Show)
+pub struct Vine {
+    pub node: Spot
+    pub placed: bool
+    /// Where the branch ends, 0 to 1.
+    pub head: f32
+    /// 1 when the branch is back in the line.
+    pub home: f32
+    pub wait: f32
+    pub done: f32
+    pub work: f32
+    pub look: f32
+    /// A message on its way out, and a report on its way back: places from 0 to 1. More than 1 is no pulse.
+    pub out: f32
+    pub back: f32
+}
+
+pub fn Vine.new() -> Vine {
+    Vine {
+        node: Spot { x: 0.0, y: 0.0 }, placed: false, head: 0.0, home: 0.0, wait: 0.0, done: 0.0, work: 0.0, look: 0.0,
+        out: 9.0, back: 9.0,
+    }
+}
+
+pub struct Tree {
+    pub w: f32
+    pub h: f32
+    pub top: Spot
+    pub end: Spot
+    /// Where the page has the nodes.
+    pub nodes: Vec<Spot>
+    pub vines: Vec<Vine>
+    pub time: f32
+    pub alive: f32
+    pub up: bool
+    pub ready: bool
+    pub theme: kit.Theme
+}
+
+pub fn Tree.new() -> Tree {
+    let t = Tree {
+        w: 0.0, h: 0.0, top: Spot { x: 0.0, y: 0.0 }, end: Spot { x: 0.0, y: 0.0 }, nodes: [], vines: [], time: 0.0,
+        alive: 1.0, up: true, ready: false, theme: .Pocket,
+    }
+    for _ in 0..JOBS {
+        t.nodes.push(Spot { x: 0.0, y: 0.0 })
+        t.vines.push(Vine.new())
+    }
+    t
+}
+
+priv fn near(v: f32, to: f32, dt: f32, ms: f32) -> f32 {
+    let r = v + (to - v) * (1.0 - std.f32.exp(0.0 - dt / ms))
+    if std.f32.abs(to - r) < 0.0004 { to } else { r }
+}
+
+priv fn number(s: str) -> f32 { (std.num.parse_f64(s) ?? 0.0).to_f32() }
+
+/// Reads `left,top,width,height,id` lines: the canvas, the 2 ends of the lead's line, and the nodes.
+pub fn Tree.place(mut t: Tree, raw: str) {
+    let ox: f32 = 0.0
+    let oy: f32 = 0.0
+    let lines = raw.split("\n")
+    for l in lines {
+        let p = l.split(",")
+        if p.len() == 5 && p[4] == "swarm-gl" {
+            ox = number(p[0])
+            oy = number(p[1])
+            t.w = number(p[2])
+            t.h = number(p[3])
+        }
+    }
+    for l in lines {
+        let p = l.split(",")
+        if p.len() != 5 { continue }
+        let x = number(p[0]) - ox
+        let y = number(p[1]) - oy
+        if p[4] == "ln-swarm-2" { t.top = Spot { x, y } }
+        if p[4] == "ln-swarm-4" { t.end = Spot { x, y } }
+        if p[4].starts_with("swarm-node-") {
+            let n: view str = p[4][11..p[4].len()]
+            let i = std.num.parse_u64(n) ?? continue
+            if i >= t.nodes.len() { continue }
+            let spot = Spot { x: x + number(p[2]) * 0.5, y: y + number(p[3]) * 0.5 }
+            t.nodes[i] = spot
+            if !t.vines[i].placed {
+                t.vines[i].node = spot
+                t.vines[i].placed = true
+            }
+        }
+    }
+}
+
+/// Moves every branch towards its session. With `calm` it goes there at once and nothing waves.
+pub fn Tree.step(mut t: Tree, team: Team, look: i32, dt: f32, calm: bool) {
+    let ms: f32 = if calm { 100000.0 } else { dt }
+    if !calm { t.time += dt / 1000.0 }
+    t.alive = near(t.alive, if t.up { 1.0 } else { 0.0 }, ms, 130.0)
+    for i in 0..t.vines.len() {
+        let s = team.all[i]
+        let to = t.nodes[i]
+        let v = t.vines[i]
+        v.node = Spot { x: near(v.node.x, to.x, ms, 110.0), y: near(v.node.y, to.y, ms, 110.0) }
+        // The first half goes to the session at once. The second half is the work.
+        let head: f32 = match s.phase {
+            .Planned => 0.0,
+            .Reported => 1.0,
+            _ => 0.5 + 0.46 * s.progress(),
+        }
+        // A new run starts at the session again. A message only makes the way longer.
+        if head < v.head - 0.3 { v.head = head } else { v.head = near(v.head, head, ms, if head < 1.0 { 260.0 } else { 150.0 }) }
+        v.home = near(v.home, if s.home { 1.0 } else { 0.0 }, ms, if s.home { 330.0 } else { 160.0 })
+        v.wait = near(v.wait, if s.phase == .Waiting { 1.0 } else { 0.0 }, ms, 200.0)
+        v.done = near(v.done, if s.phase == .Reported { 1.0 } else { 0.0 }, ms, 380.0)
+        v.work = near(v.work, if s.phase == .Working { 1.0 } else { 0.0 }, ms, 300.0)
+        v.look = near(v.look, if look == i.to_i32() { 1.0 } else { 0.0 }, ms, 140.0)
+        if v.out <= 1.2 { v.out = if calm { 9.0 } else { v.out + dt / 620.0 } }
+        if v.back <= 1.2 { v.back = if calm { 9.0 } else { v.back + dt / 760.0 } }
+        t.vines[i] = v
+    }
+}
+
+pub fn Tree.message(mut t: Tree, i: u64) { t.vines[i].out = 0.0 }
+
+pub fn Tree.report(mut t: Tree, i: u64) { t.vines[i].back = 0.35 }
+
+// ── Drawing ─────────────────────────────────────────────────────────────────
+
+/// Samples of one half of a branch.
+priv const HALF: u64 = 40
+priv const POINTS: u64 = HALF * 2 + 1
+/// Floats of one vertex: place 2, normal 2, distance, side, part 0 to 1.
+priv const FLOATS: u32 = 7
+/// Strands of one branch. One more draws the glow.
+priv const STRANDS: u32 = 3
+/// From here on a branch is one with the line.
+priv const HOME: f32 = 0.995
+
+/// The middle of a branch from the lead, past the session, back to the lead.
+pub fn vine_at(top: Spot, node: Spot, end: Spot, home: f32, k: f32) -> Spot {
+    let a = if k < 0.5 { top } else { node }
+    let b = if k < 0.5 { node } else { end }
+    let t: f32 = if k < 0.5 { k * 2.0 } else { k * 2.0 - 1.0 }
+    let e = 1.0 - t
+    // Both ends point down, so the branch leaves and joins without a corner.
+    let pull = (b.y - a.y) * 0.56
+    let x = e * e * (e + 3.0 * t) * a.x + t * t * (t + 3.0 * e) * b.x
+    let y = e * e * e * a.y + 3.0 * e * e * t * (a.y + pull) + 3.0 * e * t * t * (b.y - pull) + t * t * t * b.y
+    let line = top.x + (end.x - top.x) * std.f32.clamp((y - top.y) / std.f32.max(end.y - top.y, 1.0), 0.0, 1.0)
+    Spot { x: x + (line - x) * home, y }
+}
+
+priv const VERT: str = r#"#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_pos;
+layout(location=1) in vec2 a_nrm;
+layout(location=2) in vec3 a_line;
+uniform vec2 u_size;
+uniform float u_time;
+uniform float u_wide;
+// len, head, seed, ghost
+uniform vec4 u_b;
+// work, wait, done, look
+uniform vec4 u_c;
+out float v_d;
+out float v_s;
+out float v_hw;
+flat out float v_i;
+float across(float s, float i) {
+  float near = smoothstep(0.0, 130.0, s) * smoothstep(0.0, 130.0, u_b.x - s);
+  float f = i - 1.0;
+  float calm = 1.0 - 0.45 * u_c.y - 0.3 * u_c.z;
+  float weave = f * 0.45 + 0.75 * sin(s * 0.016 + u_time * (0.5 + 0.9 * u_c.x) + i * 2.1 + u_b.z * 1.7);
+  float ring = sin(s * 0.055 - u_time * 5.2 + i * 0.7 + u_b.z) * pow(0.5 + 0.5 * sin(s * 0.009 - u_time * 1.3 + u_b.z * 2.3), 3.0);
+  return near * u_wide * (weave * calm + ring * 0.9 * u_c.x) * (1.0 + 0.5 * u_c.w);
+}
+void main() {
+  float i = float(gl_InstanceID);
+  bool glow = i > 2.5;
+  float s = a_line.x;
+  // Small screens have 2 strands for each branch, so that 7 branches stay apart.
+  float hw = glow ? 10.0 + u_wide * 3.4 : (u_wide < 5.0 && i == 1.0 ? 0.0 : 9.0);
+  float o = 0.0;
+  vec2 nrm = a_nrm;
+  if (!glow && u_b.w < 0.5) {
+    o = across(s, i);
+    float slope = (across(s + 2.0, i) - across(s - 2.0, i)) / 4.0;
+    nrm = normalize(a_nrm - vec2(a_nrm.y, -a_nrm.x) * slope);
+  }
+  vec2 p = a_pos + a_nrm * o + nrm * a_line.y * hw;
+  v_d = a_line.y * hw;
+  v_s = s;
+  v_hw = hw;
+  v_i = i;
+  vec2 c = p / u_size * 2.0 - 1.0;
+  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+}"#
+
+priv const FRAG: str = r#"#version 300 es
+precision highp float;
+in float v_d;
+in float v_s;
+in float v_hw;
+flat in float v_i;
+uniform vec4 u_b;
+uniform vec4 u_c;
+// message place, message power, report place, report power
+uniform vec4 u_p;
+uniform vec4 u_tone;
+uniform vec3 u_hot;
+uniform float u_light;
+uniform float u_time;
+uniform float u_calm;
+out vec4 o;
+float run(float s, float at, float tail) {
+  float d = s - at;
+  return d > 0.0 ? exp(-d * d / 260.0) : exp(d / tail);
+}
+void main() {
+  float d = abs(v_d);
+  // The way that the branch will take.
+  if (u_b.w > 0.5) {
+    if (v_i > 0.5) discard;
+    float dash = smoothstep(0.35, 0.5, abs(fract(v_s / 9.0) - 0.5) + 0.18);
+    float g = (1.0 - smoothstep(0.5, 1.4, d)) * dash * u_tone.a;
+    o = vec4(u_tone.rgb * g, g * u_light);
+    return;
+  }
+  float ahead = v_s - u_b.y;
+  float lit = 1.0 - smoothstep(-1.0, 2.0, ahead);
+  float busy = u_c.x * (1.0 - u_calm);
+  // The tip, and the light behind it.
+  float tip = exp(-ahead * ahead / 90.0) * max(u_c.x, u_c.y) + 0.45 * exp(min(ahead, 0.0) / 90.0) * u_c.x;
+  // Packets run out to the tip while the session works.
+  float lane = v_i > 2.5 ? 0.4 : 1.0;
+  float at = mod(u_time * (190.0 + 23.0 * v_i) + u_b.z * 173.0 + v_i * 211.0, max(u_b.x, 300.0) * 1.25);
+  float hot = busy * lane * run(v_s, at, 70.0) * 0.85;
+  hot += tip * lane;
+  hot += u_p.y * run(v_s, u_p.x, 110.0) * 1.3;
+  hot += u_p.w * run(v_s, u_p.z, 120.0) * 1.3;
+  hot = min(hot, 1.7) * lit;
+  vec3 col = mix(u_tone.rgb, u_hot, min(hot * 0.75, 0.88));
+  float a;
+  if (v_i > 2.5) {
+    float r = v_d / v_hw;
+    a = pow(max(1.0 - r * r, 0.0), 2.4) * (0.05 + 0.05 * u_c.x + 0.12 * u_c.y + 0.07 * u_c.w + 0.2 * hot) * mix(1.0, 0.55, u_light);
+    // The glow is round at both ends.
+    a *= smoothstep(0.0, 70.0, v_s) * smoothstep(0.0, 70.0, u_b.x - v_s) * smoothstep(0.0, 26.0, -ahead);
+  } else {
+    float w = 0.55 + 0.35 * hot + 0.25 * u_c.w;
+    float core = 1.0 - smoothstep(w, w + 0.95, d);
+    float halo = exp(-d * d / 14.0) * (0.12 + 0.5 * hot + 0.1 * u_c.y);
+    a = core * min(0.4 + 0.16 * u_c.x + 0.34 * u_c.y + 0.34 * u_c.w + hot, 1.0) + halo * (u_c.z > 0.5 ? 0.6 : 1.0);
+    // Where all branches meet, their light must not add up to a white block.
+    a *= 0.4 + 0.6 * smoothstep(0.0, 90.0, min(v_s, u_b.x - v_s));
+    a *= mix(1.0, 1.3, u_light);
+  }
+  a = clamp(a * lit * u_tone.a, 0.0, 1.0);
+  o = vec4(col * a, a * u_light);
+}"#
+
+priv fn put(mut b: std.bytes.Bytes, x: f32) { b.push_u32_le(std.f32.to_bits(x)) }
+
+/// Fills the buffer with one branch and gives its length.
+priv fn vine_put(t: Tree, v: Vine, mut b: std.bytes.Bytes) -> f32 {
+    let s: f32 = 0.0
+    // A branch that is back is not drawn. Its way is.
+    let home: f32 = if v.home >= HOME { 0.0 } else { v.home }
+    let last = vine_at(t.top, v.node, t.end, home, 0.0)
+    for i in 0..POINTS {
+        let k: f32 = i.to_f32() / (POINTS - 1).to_f32()
+        let p = vine_at(t.top, v.node, t.end, home, k)
+        let before = vine_at(t.top, v.node, t.end, home, std.f32.max(k - 0.006, 0.0))
+        let after = vine_at(t.top, v.node, t.end, home, std.f32.min(k + 0.006, 1.0))
+        let dx = after.x - before.x
+        let dy = after.y - before.y
+        let l = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 0.001)
+        let ex = p.x - last.x
+        let ey = p.y - last.y
+        s += std.f32.sqrt(ex * ex + ey * ey)
+        last = p
+        for side in 0..2 {
+            put(mut b, p.x)
+            put(mut b, p.y)
+            put(mut b, 0.0 - dy / l)
+            put(mut b, dx / l)
+            put(mut b, s)
+            put(mut b, if side == 0 { -1.0 } else { 1.0 })
+            put(mut b, k)
+        }
+    }
+    s
+}
+
+/// Turns a place from 0 to 1 into a distance. Both halves of a branch count the same, whatever their lengths are.
+priv fn along(t: Tree, v: Vine, len: f32, k: f32) -> f32 {
+    let a = std.f32.max(half_len(t.top, v.node), 1.0)
+    let b = std.f32.max(half_len(v.node, t.end), 1.0)
+    let first = len * a / (a + b)
+    if k < 0.5 { first * k * 2.0 } else { first + (len - first) * (k * 2.0 - 1.0) }
+}
+
+priv fn half_len(a: Spot, b: Spot) -> f32 {
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    std.f32.sqrt(dx * dx + dy * dy)
+}
+
+pub fn Tree.paint(mut t: Tree, dpr: f32, calm: bool, mut cmds: web.Cmds<Msg>) {
+    if t.w < 10.0 || t.h < 10.0 { return }
+    let g = web.GpuBuf.new()
+    let stride = FLOATS * 4
+    let size = JOBS * POINTS * 2 * stride.to_u64()
+    if !t.ready {
+        t.ready = true
+        g.create_program(1, VERT, FRAG)
+        let zero = std.bytes.Bytes.with_capacity(size)
+        for _ in 0..size / 4 { zero.push_u32_le(0) }
+        g.create_buffer(1, zero.view_of(), true)
+        g.bind_attrib(1, 0, 2, stride, 0)
+        g.bind_attrib(1, 1, 2, stride, 8)
+        g.bind_attrib(1, 2, 3, stride, 16)
+        g.set_blend(web.GPU_BLEND_PREMUL)
+    }
+    g.resize(t.w, t.h, std.f32.clamp(dpr, 1.0, 1.75))
+    g.clear_color(0.0, 0.0, 0.0, 0.0)
+    let b = std.bytes.Bytes.with_capacity(size)
+    let len: Vec<f32> = []
+    for v in t.vines { len.push(vine_put(t, v, mut b)) }
+    g.update_buffer(1, 0, b.view_of())
+    g.use_program(1)
+
+    let p = t.theme.palette()
+    g.uniform_2f("u_size", t.w, t.h)
+    g.uniform_1f("u_time", t.time)
+    g.uniform_1f("u_wide", if t.w < 520.0 { 3.6 } else { 7.0 })
+    g.uniform_1f("u_calm", if calm { 1.0 } else { 0.0 })
+    g.uniform_1f("u_light", if p.light { 1.0 } else { 0.0 })
+    let hot = if p.light { kit.mix(p.accent, p.bright, 0.35) } else { kit.mix(p.accent, 0xffffff, 0.72) }
+    let (hr, hg, hb) = kit.rgb(hot)
+    g.uniform_3f("u_hot", hr, hg, hb)
+    let count = (POINTS * 2).to_u32()
+    // First the ways, then the living branches over them.
+    for ghost in 0..2 {
+        for i in 0..t.vines.len() {
+            let v = t.vines[i]
+            let l = len[i]
+            let first = i.to_u32() * count
+            if ghost == 0 && v.home > 0.0 && v.home < HOME { continue }
+            if ghost == 1 && (v.head <= 0.0 || v.home >= HOME) { continue }
+            let live = kit.mix(kit.mix(p.accent, p.warn, v.wait), p.ok, v.done * 0.85)
+            let (r, gr, bl) = kit.rgb(if ghost == 0 { p.muted } else { kit.mix(p.muted, live, t.alive) })
+            let fade: f32 = if ghost == 0 { 0.34 } else { (0.2 + 0.8 * t.alive) * (1.0 - 0.7 * v.home) }
+            g.uniform_4f("u_tone", r, gr, bl, fade)
+            g.uniform_4f("u_b", l, along(t, v, l, v.head), i.to_f32(), if ghost == 0 { 1.0 } else { 0.0 })
+            g.uniform_4f("u_c", v.work * t.alive, v.wait * t.alive, v.done, v.look)
+            g.uniform_4f("u_p", along(t, v, l, std.f32.min(v.out, 1.2)), pulse(v.out), along(t, v, l, std.f32.min(v.back, 1.2)), pulse(v.back))
+            g.draw_arrays_instanced(web.GPU_TRIANGLE_STRIP, first, count, if ghost == 0 { 1 } else { STRANDS + 1 })
+        }
+    }
+    cmds.gpu_owned("#swarm-gl", g.to_vec())
+}
+
+/// A pulse is bright on its way and gone at its end.
+priv fn pulse(k: f32) -> f32 { if k > 1.2 { 0.0 } else { 1.0 - std.f32.smoothstep(1.0, 1.2, k) } }

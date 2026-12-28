@@ -1,0 +1,136 @@
+namespace swarm
+
+/// Lets time pass until no session works, and answers every question with `allow`.
+priv fn finish(mut t: Team, allow: bool) -> Vec<u32> {
+    let order: Vec<u32> = []
+    for _ in 0..4000 {
+        for h in t.step(50.0) {
+            match h {
+                .Reported(i) => order.push(i),
+                .Asked(i) => { assert t.answer(i.to_u64(), allow) }
+                .Merged => return order,
+                .Paused(_) => {}
+            }
+        }
+    }
+    assert false
+    order
+}
+
+test "7 sessions run at the same time and report at different times" {
+    let t = Team.new()
+    for i in 0..JOBS { assert t.start(i) }
+    assert t.working() == 7
+    let order = finish(mut t, true)
+    assert order.len() == 7
+    let sorted = order.clone()
+    sorted.sort()
+    assert order != sorted
+    assert t.merged()
+    assert t.reported() == 7
+}
+
+test "a session starts once" {
+    let t = Team.new()
+    assert t.start(3)
+    assert !t.start(3)
+    assert t.started() == 1
+    assert !t.start(99)
+}
+
+test "each session has its own branch" {
+    for i in 0..JOBS {
+        assert job(i).branch.starts_with("pocket/")
+        for k in 0..i { assert job(i).branch != job(k).branch }
+    }
+}
+
+test "a message waits for the next pause, and all that wait go in together" {
+    let t = Team.new()
+    let _ = t.start(0)
+    let _ = t.step(1000.0)
+    assert t.send(0, " Test the coupon field too ")
+    assert t.send(0, "And the gift cards")
+    assert !t.send(0, "   ")
+    assert t.all[0].inbox.len() == 2
+    assert t.all[0].now() == "Reads the checkout form"
+    let _ = t.step(2500.0)
+    assert t.all[0].inbox.is_empty()
+    assert t.all[0].now() == "Takes your message"
+    let _ = finish(mut t, true)
+    assert t.report(0).contains("The coupon field is tested too.")
+    assert t.report(0).starts_with("The checkout works")
+    assert t.all[0].reports == 1
+}
+
+test "a call that waits for a person holds only its own session" {
+    let t = Team.new()
+    let _ = t.start(2)
+    let _ = t.start(0)
+    for _ in 0..90 { let _ = t.step(50.0) }
+    assert t.all[2].phase == .Waiting
+    let at = t.all[2].progress()
+    for _ in 0..600 { let _ = t.step(50.0) }
+    assert t.all[2].phase == .Waiting
+    assert t.all[2].progress() == at
+    assert t.all[0].phase == .Reported
+    assert !t.merged()
+    assert t.answer(2, false)
+    assert !t.answer(2, true)
+    let _ = finish(mut t, true)
+    assert t.report(2).contains("still there")
+    assert !t.report(2).contains("are gone")
+}
+
+test "a message to an idle session starts its run again, and it reports again" {
+    let t = Team.new()
+    let _ = t.start(6)
+    let _ = finish(mut t, true)
+    assert t.accept()
+    assert t.accepted()
+    assert t.send(6, "Make it coral")
+    assert t.all[6].phase == .Working
+    assert !t.accepted()
+    assert !t.accept()
+    let _ = finish(mut t, true)
+    assert t.all[6].reports == 2
+    assert t.report(6) == "It is coral."
+    assert !t.accepted()
+    assert t.accept()
+}
+
+test "nothing is accepted before every report is in" {
+    let t = Team.new()
+    assert !t.accept()
+    assert !t.merged()
+    let _ = t.start(0)
+    let _ = t.start(1)
+    assert !t.accept()
+    let _ = finish(mut t, true)
+    assert t.accept()
+    assert !t.accept()
+    // Another session opens the line again; the others stay accepted.
+    assert t.start(3)
+    assert !t.merged()
+    assert t.all[0].accepted
+}
+
+test "a session that has not started takes no message and no answer" {
+    let t = Team.new()
+    assert !t.send(1, "hello")
+    assert !t.answer(1, true)
+    assert !t.answer(2, true)
+}
+
+test "progress only grows while a session works" {
+    let t = Team.new()
+    let _ = t.start(4)
+    let was: f32 = 0.0
+    while t.all[4].phase == .Working {
+        let p = t.all[4].progress()
+        assert p >= was
+        was = p
+        let _ = t.step(100.0)
+    }
+    assert t.all[4].progress() == 1.0
+}
