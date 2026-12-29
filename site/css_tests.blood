@@ -25,7 +25,7 @@ priv fn exceptions() -> Vec<Except> {
 }
 
 /// The only true pills. In Pi Pocket they are pills too.
-priv fn pills() -> Vec<str> { [".is-wait .mo-pill", ".mo-switch"] }
+priv fn pills() -> Vec<str> { [".is-wait .mo-pill", ".mo-switch", ".crew-count"] }
 
 priv fn in_scale(selector: str, part: str) -> bool {
     for name in SCALE {

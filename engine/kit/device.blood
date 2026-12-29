@@ -64,7 +64,10 @@ pub struct ChatHead {
 
 /// The bar over a conversation: back (on a phone), the state, the title and the folder, find, the changes, the files, who
 /// is here, and the menu.
-pub fn chat_bar<M: std.Storable>(mut v: web.View<M>, h: ChatHead) {
+pub fn chat_bar<M: std.Storable>(mut v: web.View<M>, h: ChatHead) { chat_bar_with(mut v, h, { _v => }) }
+
+/// The same bar with something of the scene in it, before the menu: a button that works, for example.
+pub fn chat_bar_with<M: std.Storable>(mut v: web.View<M>, h: ChatHead, more: (mut web.View<M>) -> ()) {
     v.div { v =>
         v.class("chat-bar")
         tile(mut v, "bar-tile bar-back", .Back)
@@ -99,8 +102,9 @@ pub fn chat_bar<M: std.Storable>(mut v: web.View<M>, h: ChatHead) {
                     if n > 0 { v.span { v => v.class("bar-more"); v.text("+$n") } }
                 }
             }
-            tile(mut v, "bar-tile bar-menu", .More)
         }
+        more(mut v)
+        tile(mut v, "bar-tile bar-menu", .More)
     }
 }
 

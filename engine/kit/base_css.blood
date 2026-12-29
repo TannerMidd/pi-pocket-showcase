@@ -242,7 +242,7 @@ priv const CHAT_CSS: str = r#"
 
 .step { position: relative; display: grid; grid-template-columns: 20u auto minmax(0, 1fr) auto; align-items: center; gap: 10u; min-height: 34u; min-width: 0; font-size: 12.5u; line-height: 17u; }
 .act .step { padding: 0 14u 0 12u; }
-.act .step + .step::before { content: ""; position: absolute; left: 22u; top: -8u; width: 1px; height: 16u; background: color-mix(in srgb, var(--accent) 34%, transparent); }
+.act .step + .step::before { content: ""; position: absolute; left: 22u; top: -5u; width: 1px; height: 9u; background: color-mix(in srgb, var(--accent) 34%, transparent); }
 .step strong { font-size: 13u; font-weight: 600; color: var(--tool); }
 .step.is-now strong { color: var(--bright); }
 .step code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--arg); font-size: 12.5u; }
@@ -310,6 +310,7 @@ priv const CHAT_CSS: str = r#"
 .driver > p strong { font-weight: 600; color: var(--bright); }
 .driver-do { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6u 10u; margin-left: auto; }
 .mini { min-height: max(36px, 30u); padding: 0 11u; border-radius: var(--r-mark); background: var(--head); color: var(--bright); font-size: 12.5u; font-weight: 500; }
+@media (pointer: fine) { .mini { min-height: 28u; } }
 .mini:hover { background: var(--raised); }
 .mini.is-main { background: var(--fill); color: var(--fill-ink); font-weight: 600; }
 .mini.is-main:hover { background: color-mix(in oklab, var(--fill), var(--bright) 22%); }
