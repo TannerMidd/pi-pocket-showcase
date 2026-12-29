@@ -228,13 +228,15 @@ priv const CHAT_CSS: str = r#"
 .act summary:focus-visible { outline-offset: -2px; }
 .act[open] summary { background: var(--act-head); box-shadow: inset 0 -1px var(--act-line); }
 .act[open] summary:hover { background: color-mix(in srgb, var(--raised) calc(100% * (1 - var(--plain))), transparent); }
-.act summary > .ico { width: 19u; height: 19u; color: var(--muted); }
+/* Lantern has no icon for many calls. */
+.act summary > .ico { width: calc(19 * var(--u) * (1 - var(--plain))); height: 19u; margin-right: calc(-10 * var(--u) * var(--plain)); color: var(--muted); }
 .act-name { flex: 1; min-width: 0; }
 .act-time { font: 11.5u/1 var(--mono); color: var(--soft); }
 .act-time.is-live { color: var(--accent); }
 .act-chev { display: grid; order: -1; transition: transform .16s var(--snap); }
 .act[open] .act-chev { transform: rotate(90deg); }
-.act.is-many .act-chev { order: 1; }
+.act.is-many .act-chev { order: calc(1 - 2 * var(--plain)); }
+.act-chev .ico { width: calc((18 - 4 * var(--plain)) * var(--u)); height: calc((18 - 4 * var(--plain)) * var(--u)); }
 .act:not([open]) { box-shadow: none; }
 .act:not([open]) summary { gap: 8u; min-height: calc((40 - 8 * var(--plain)) * var(--u)); padding: 0; }
 .act:not([open]) .act-name { flex: 0 1 auto; }
@@ -251,7 +253,7 @@ priv const CHAT_CSS: str = r#"
 .step-result { color: var(--muted); font: 12u/17u var(--mono); white-space: nowrap; }
 .step-result span { white-space: pre; }
 .step-result span:last-child { margin-right: -1ch; }
-.mark { display: grid; place-items: center; width: 20u; height: 20u; border-radius: var(--r-tag); background: var(--mark); color: var(--mark-ok); font: 600 10u/1 var(--mono); }
+.mark { display: grid; place-items: center; width: 20u; height: 20u; border-radius: calc((2 + 8 * var(--plain)) * var(--u)); background: var(--mark); color: var(--mark-ok); font: 600 10u/1 var(--mono); }
 .mark-run { color: var(--accent); background: none; font-size: 13u; }
 .mark-bad { color: var(--err); }
 .mark-wait { color: var(--warn); font-weight: 800; }
@@ -373,7 +375,7 @@ priv const CHAT_CSS: str = r#"
   .answer { padding-left: calc(22 * var(--u) * (1 - var(--plain))); font-size: 11.5u; }
   .answer > .ico, .answer span .ico { width: 14u; height: 14u; }
   .act summary { min-height: calc((34 - 2 * var(--plain)) * var(--u)); font-size: 11.5u; }
-  .act summary > .ico { width: 14u; height: 14u; }
+  .act summary > .ico { width: calc(14 * var(--u) * (1 - var(--plain))); height: 14u; }
   .act-chev .ico { width: 12u; height: 12u; }
   .act-time { font-size: 11u; }
   .step, .step strong, .step code { font-size: 11.5u; }
