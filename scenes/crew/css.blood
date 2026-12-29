@@ -96,7 +96,7 @@ pub fn css() -> str {
 .crew-from { display: flex; align-items: baseline; gap: 6u; margin-bottom: 3u; padding: 0 4u; }
 .crew-words { width: fit-content; max-width: 85%; padding: 8u 12u; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-tag); background: var(--head); font-size: 13.5u; line-height: 21u; color: var(--bright); }
 .is-mine .crew-from { justify-content: flex-end; }
-.is-mine .crew-words { margin-left: auto; border-radius: var(--r-card) var(--r-card) var(--r-tag) var(--r-card); background: var(--note); }
+.is-mine .crew-words { margin-left: auto; border-radius: var(--r-card) var(--r-card) var(--r-tag) var(--r-card); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .crew-side .crew-typing { flex: none; padding-top: 4u; }
 .crew-compose { flex: none; display: flex; align-items: center; gap: 6u; min-height: 40u; padding: 4u 4u 4u 14u; border: 1px solid var(--hair-2); border-radius: var(--r-sheet); background: var(--card); }
 .crew-compose:focus-within { border-color: color-mix(in srgb, var(--accent) 56%, transparent); }
@@ -109,7 +109,7 @@ pub fn css() -> str {
 [data-server="down"] .crew-face { filter: grayscale(1) brightness(.6); box-shadow: 0 0 0 8px var(--desk); }
 
 /* What the choice in the window does, in the words of the page. */
-.crew-say { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; min-height: 48px; margin-top: 18px; }
+.crew-say { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; min-height: 48px; margin-top: 18px; padding-right: 26px; }
 .crew-say p { flex: 1 1 16em; font-size: 1.06rem; line-height: 1.4; color: var(--text); text-wrap: pretty; }
 .crew-say p.is-told { color: var(--ok); }
 .crew-say .btn { animation: rise .4s var(--out) both; }
@@ -147,8 +147,9 @@ pub fn css() -> str {
   .crew-win .bar-files { display: grid; }
   .crew-people-button { display: none; }
   .crew-win .bar-tools .bar-people { display: flex; }
+  .is-mine .crew-words { background: var(--note); }
   .crew-seg { box-shadow: inset 0 0 0 1px var(--hair); }
-  .crew-say { max-width: 1180px; margin-inline: auto; }
+  .crew-say { padding: 0; max-width: 1180px; margin-inline: auto; }
   /* The line goes through the middle. */
   .crew-say p { flex: 0 1 min(42%, 30em); }
   .crew-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: clamp(90px, 14vw, 200px); max-width: 1180px; margin-inline: auto; margin-top: 38px; padding: 0; }

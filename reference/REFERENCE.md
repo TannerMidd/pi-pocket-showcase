@@ -74,3 +74,11 @@ The first version of these drawings had the look of 0.37.0-beta.2. What the rele
 - A message is a neutral card with a border. It was filled with a mix of the accent.
 - The marks of the calls have corners of 2 px. They were round.
 - A row in the list of sessions is one line of 36 px without the folder. It was 2 lines.
+
+## Pictures
+
+The real app is left, ours is right. The data in them is made up.
+
+- `hero-390.png`, `hero-1440.png`: a run and its end.
+- `crew-390.png`: the ways to send with a waiting message, and take turns. `crew-1440.png`: the same with the people panel.
+- `side-chat-and-gate-390.png`: the side chat, and the question of the guard.
