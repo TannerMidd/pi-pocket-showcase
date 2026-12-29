@@ -78,7 +78,7 @@ code, pre, kbd { font-family: var(--mono); font-size: .9em; font-variant-ligatur
 priv const DEVICE_CSS: str = r#"
 .dev { --r-mark: 1.5u; --r-tag: 2u; --r-seg: 2u; --r-row: 2u; --r-control: 3u; --r-card: 4u; --r-window: 5u; --r-sheet: 6u; --r-float: 6u; }
 .dev { --u: 1px; position: relative; font-size: 15u; line-height: 1.56; color: var(--text); }
-.screen { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--bg); container: app / inline-size; }
+.screen { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; overflow: clip; background: var(--bg); container: app / inline-size; }
 .phone { width: 404u; height: 760u; padding: 7u; border-radius: 45u; background: #000; box-shadow: 0 0 0 1px color-mix(in srgb, #fff 26%, #000), 0 40px 90px -30px rgb(0 0 0 / .8); }
 .phone .screen { border-radius: 38u; padding: 27u 0 17u; }
 .phone .screen::before { content: ""; position: absolute; inset: 0 0 auto; height: 27u; background: radial-gradient(circle at 50% 56%, #000 5u, transparent 5.6u); }
