@@ -7,7 +7,8 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             v.class("wrap")
             v.p { v =>
                 v.class("brand")
-                v.img("/icon.svg", "") { v =>
+                // Relative to the page, so that the site can live below any path.
+                v.img("icon.svg", "") { v =>
                     v.width_attr("36")
                     v.height_attr("36")
                 }

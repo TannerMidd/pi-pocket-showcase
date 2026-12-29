@@ -1,0 +1,81 @@
+# Builds the site from its Blood source and publishes it to GitHub Pages.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      BLOOD_VERSION: "0.0.23"
+      # From SHA256SUMS.txt of the release.
+      BLOOD_SHA256: 22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install clang and lld
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends clang lld
+          clang --version | head -1
+          wasm-ld --version
+
+      - name: Get the Blood archive from the cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/blood.tar.gz
+          key: blood-archive-${{ env.BLOOD_SHA256 }}
+
+      - name: Install Blood
+        run: |
+          [ -f ~/blood.tar.gz ] || curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o ~/blood.tar.gz \
+            "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  $HOME/blood.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/blood"
+          tar -xzf ~/blood.tar.gz -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/blood/blood" --version
+
+      - name: Get the compiler's cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pi-pocket-showcase
+          key: compiler-${{ runner.os }}-${{ env.BLOOD_VERSION }}-${{ hashFiles('**/*.blood', 'package.lock') }}
+          restore-keys: compiler-${{ runner.os }}-${{ env.BLOOD_VERSION }}-
+
+      - run: ./dev check
+      - run: ./dev test
+      - run: ./dev build
+      - run: ./dev sizes
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: target/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

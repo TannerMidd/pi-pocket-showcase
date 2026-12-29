@@ -2,9 +2,14 @@
 namespace site
 
 priv const OUT: str = "target/dist"
+// Where GitHub Pages serves the site. All addresses in the page come from these 2.
+priv const ORIGIN: str = "https://tannermidd.github.io"
+priv const BASE: str = "/pi-pocket-showcase"
 priv const TITLE: str = "Pi Pocket: kill the server, keep the run"
 priv const DESCRIPTION: str =
     "Pi Pocket runs the Pi coding agent on your own computer and saves every step. Play with it here: kill the server mid-run, and the run continues."
+
+priv const SHARE_ALT: str = "Kill the server. Keep the run. A glowing line runs into a window of Pi Pocket."
 
 /// The scenes on the page, in order. A scene that is not here has no section and no island: add it when it is finished.
 priv fn finished() -> Vec<kit.Scene> { [.Hero, .Kill, .Gate, .Swarm, .Crew, .Recall, .Themes, .More, .Finale] }
@@ -55,11 +60,52 @@ priv fn css(geist: str, mono: str) -> str {
     c.add(line.css())
     let scenes = finished()
     for scene in scenes { c.add(scene_css(scene)) }
+    c.add(lost_css())
     c.finish()
+}
+
+priv fn lost_css() -> str {
+    r#"
+.lost { display: grid; align-content: center; justify-items: start; gap: 28px; }
+.lost h1 { font-size: var(--t-huge); font-weight: 680; line-height: .92; letter-spacing: -.06em; color: var(--bright); }
+"#
+}
+
+/// The page for an address that does not exist. It needs no script.
+priv fn lost(home: str) -> web.View<web.NoMsg> {
+    let v = web.View.new<web.NoMsg>()
+    v.main_el { v =>
+        v.class("scene")
+        v.div { v =>
+            v.class("wrap lost")
+            v.h1 { v => v.text("Nothing runs here.") }
+            v.p { v =>
+                v.class("lead")
+                v.text("This address has no page.")
+            }
+            kit.link_button(mut v, .Primary, home) { v => v.text("Go to the showcase") }
+        }
+    }
+    v
+}
+
+priv fn head(s: web_build.Site, title: str, geist: str, sheet: str) -> web.Head {
+    let h = web.Head.new(title)
+    h.theme_color = kit.hex(kit.Theme.Pocket.palette().desk)
+    h.theme_init = true
+    h.view_transitions = false
+    h.favicon_svg(s.url("/icon.svg"))
+    h.preload_font(geist)
+    h.stylesheet(sheet)
+    h
 }
 
 priv fn build() -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let s = web_build.Site.new(OUT)
+    s.origin = ORIGIN
+    s.base_path = BASE
+    // Only Cloudflare reads `_headers`.
+    s.emit_cf_headers = false
     s.public_dir = "public"
     s.runtime_file = "vendor/blood-web/js/blood-dom.min.js"
     let gpu = s.add_asset("blood-gpu.js", "vendor/blood-web/js/blood-gpu.min.js")?
@@ -67,6 +113,10 @@ priv fn build() -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoErro
     let mono = s.add_asset("JetBrainsMono.woff2", "fonts/JetBrainsMono.woff2")?
     s.add_raw_file("assets/Geist-OFL.txt", "fonts/Geist-OFL.txt")?
     s.add_raw_file("assets/JetBrainsMono-OFL.txt", "fonts/OFL.txt")?
+    // The runtime and the compiled scenes contain code of blood-web and of Blood's standard library.
+    s.add_raw_file("assets/blood-web-LICENSE.txt", "vendor/blood-web/LICENSE")?
+    s.add_raw_file("assets/blood-LICENSE.txt", "vendor/blood/LICENSE")?
+    s.add_raw_file("assets/LICENSE.txt", "LICENSE")?
     let sheet = std.bytes.Bytes.new()
     sheet.push_str(css(geist, mono))
     let sheet_url = s.add_asset_bytes("site.css", std.bytes.Bytes.into_vec(move sheet))
@@ -90,16 +140,22 @@ priv fn build() -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoErro
         }
     }
 
-    let h = web.Head.new(TITLE)
+    let h = head(s, TITLE, geist, sheet_url)
     h.description = DESCRIPTION
-    h.theme_color = kit.hex(kit.Theme.Pocket.palette().desk)
-    h.theme_init = true
-    h.view_transitions = false
-    h.favicon_svg("/icon.svg")
-    h.preload_font(geist)
-    h.stylesheet(sheet_url)
+    h.canonical = s.canonical("/")
+    h.og.site_name = "Pi Pocket"
+    h.og.image = s.canonical("/share.png")
+    h.og.image_type = "image/png"
+    h.og.image_width = "1200"
+    h.og.image_height = "630"
+    h.og.image_alt = SHARE_ALT
+    h.twitter.image_alt = SHARE_ALT
     h.module_script(gpu)
     s.add_page("/", web.Document.from_view(move h, v))
+
+    let gone = head(s, "No page here: Pi Pocket", geist, sheet_url)
+    gone.robots = "noindex"
+    s.add_page("/404.html", web.Document.from_view(move gone, lost(s.url("/"))))
     let report = s.build()?
     std.sys.Stdio.write_out(report.format_table())?
 }

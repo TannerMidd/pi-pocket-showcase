@@ -12,12 +12,22 @@ cd "$(dirname "$0")"
 ISLANDS="line hero kill gate swarm crew recall themes more finale"
 
 export PATH="$HOME/.blood/bin:$PATH"
-BREW="${HOMEBREW_PREFIX:-/opt/homebrew}"
-export BLOOD_CC="${BLOOD_CC:-$BREW/opt/llvm/bin/clang}"
-export BLOOD_WASM_LD="${BLOOD_WASM_LD:-$BREW/opt/lld/bin/wasm-ld}"
+if [ "$(uname)" = Darwin ]; then
+  # Apple's clang has no WebAssembly target, so this needs LLVM and lld of Homebrew.
+  BREW="${HOMEBREW_PREFIX:-/opt/homebrew}"
+  CC_DEFAULT="$BREW/opt/llvm/bin/clang"; LD_DEFAULT="$BREW/opt/lld/bin/wasm-ld"
+  CACHE_DEFAULT="$HOME/Library/Caches/pi-pocket-showcase"
+else
+  CC_DEFAULT="$(command -v clang || true)"; LD_DEFAULT="$(command -v wasm-ld || true)"
+  CACHE_DEFAULT="${XDG_CACHE_HOME:-$HOME/.cache}/pi-pocket-showcase"
+fi
+export BLOOD_CC="${BLOOD_CC:-$CC_DEFAULT}"
+export BLOOD_WASM_LD="${BLOOD_WASM_LD:-$LD_DEFAULT}"
 # Caches of this project only, so that other Blood work on the machine cannot disturb it.
-export BLOOD_CACHE_DIR="${SHOWCASE_CACHE:-$HOME/Library/Caches/pi-pocket-showcase}/blood"
-export BLOOD_PKG_CACHE="${SHOWCASE_CACHE:-$HOME/Library/Caches/pi-pocket-showcase}/pkgs"
+export BLOOD_CACHE_DIR="${SHOWCASE_CACHE:-$CACHE_DEFAULT}/blood"
+export BLOOD_PKG_CACHE="${SHOWCASE_CACHE:-$CACHE_DEFAULT}/pkgs"
+# The path of the site on GitHub Pages: `BASE` in site/main.blood.
+BASE=pi-pocket-showcase
 
 say() { printf '%s\n' "$*" >&2; }
 
@@ -44,10 +54,14 @@ stale() { # id
 island() { # id
   mkdir -p target/islands
   say "island $1"
-  /usr/bin/time -l blood build "island_$1.root" -o "target/islands/$1.tmp.wasm" --emit cdylib \
+  start=$(date +%s)
+  # Only macOS can say how much memory a command used.
+  meter=""; [ "$(uname)" = Darwin ] && meter="/usr/bin/time -l"
+  # shellcheck disable=SC2086
+  $meter blood build "island_$1.root" -o "target/islands/$1.tmp.wasm" --emit cdylib \
     --target wasm32-unknown-unknown --opt z 2> "target/islands/$1.log" || { cat "target/islands/$1.log" >&2; exit 1; }
   mv "target/islands/$1.tmp.wasm" "target/islands/$1.wasm"
-  awk '/ real /{t=$1} /maximum resident/{m=$1} END{printf "  %s s, %.0f MB\n", t, m/1048576}' "target/islands/$1.log" >&2
+  awk -v t=$(($(date +%s) - start)) '/maximum resident/{m=$1} END{printf "  %s s%s\n", t, m ? sprintf(", %.0f MB", m/1048576) : ""}' "target/islands/$1.log" >&2
 }
 
 build() {
@@ -61,13 +75,21 @@ build() {
   rm -rf target/dist
   blood build site.main -o target/site-gen --dev
   ./target/site-gen
+  # An address that starts at the root of the host works here and not on GitHub Pages.
+  if grep -oE '(src=|href=|url\()"?/[^" )]*' target/dist/*.html target/dist/assets/*.css | grep -v "/$BASE/"; then
+    say "error: these addresses are not below /$BASE/"; exit 1
+  fi
 }
 
 case "${1:-}" in
   build) shift; build "$@" ;;
   check) lock; blood check; blood lint ;;
   test) shift; lock; blood test "$@" ;;
-  serve) exec python3 -m http.server "${2:-4173}" --bind 127.0.0.1 --directory target/dist ;;
+  serve)
+    # The same path as on GitHub Pages.
+    mkdir -p target/www; ln -sfn ../dist "target/www/$BASE"
+    say "http://127.0.0.1:${2:-4173}/$BASE/"
+    exec python3 -m http.server "${2:-4173}" --bind 127.0.0.1 --directory target/www ;;
   island) mkdir -p "islands/$2"; for f in package main; do sed "s/finale/$2/g" "islands/finale/$f.blood" > "islands/$2/$f.blood"; done ;;
   sizes)
     for f in target/dist/index.html target/dist/assets/*; do
