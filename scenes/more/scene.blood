@@ -48,7 +48,7 @@ priv const REQ_LIST: u32 = 12
 priv const REQ_STAGE: u32 = 13
 
 /// The height of a row in the list. `css.blood` has the same number.
-pub const ROW: f32 = 56.0
+pub const ROW: f32 = 48.0
 /// How long a vignette rests before the next one, while nobody has touched the scene.
 priv const REST_MS: f32 = 2400.0
 

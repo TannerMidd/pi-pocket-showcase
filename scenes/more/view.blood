@@ -60,10 +60,9 @@ priv fn launcher(s: State, mut v: web.View<Msg>) {
         v.on_keydown(.Key)
         v.div { v =>
             v.class("mo-field")
-            v.span { v =>
-                v.class("mo-prompt")
-                kit.icon(mut v, .Chevron)
-            }
+            v.span { v => v.class("mo-prompt"); v.aria_hidden(); v.text("❯") }
+            // In the app, this character limits the launcher to actions.
+            v.span { v => v.class("mo-only"); v.aria_hidden(); v.text(">") }
             v.input { v =>
                 v.id("mo-input")
                 v.type_attr("text")
@@ -83,11 +82,23 @@ priv fn launcher(s: State, mut v: web.View<Msg>) {
                 v.on_input(.Typed)
                 v.on_focus(.Focus)
             }
+            v.el("kbd") { v => v.class("mo-esc"); v.aria_hidden(); v.text("esc") }
+        }
+        // The other three have nothing to show here, so they are only a picture.
+        v.div { v =>
+            v.class("mo-types")
+            v.aria_hidden()
+            v.span { v => v.text("All") }
+            v.span { v => v.text("Sessions"); v.el("kbd") { v => v.text("@") } }
+            v.span { v => v.class("is-here"); v.text("Actions"); v.el("kbd") { v => v.text(">") } }
+            v.span { v => v.text("Themes"); v.el("kbd") { v => v.text("#") } }
+        }
+        v.p { v =>
+            v.class("mo-count")
+            v.span { v => v.text("Features") }
             v.span { v =>
-                v.class("mo-keys")
-                v.aria_hidden()
-                v.el("kbd") { v => v.text("↑") }
-                v.el("kbd") { v => v.text("↓") }
+                v.role("status")
+                v.text(if s.query.trim().is_empty() { "$COUNT" } else if total == 0 { "No results" } else { "$total of $COUNT" })
             }
         }
         if total == 0 {
@@ -111,9 +122,10 @@ priv fn launcher(s: State, mut v: web.View<Msg>) {
             }
         }
         v.p { v =>
-            v.class("mo-count")
-            v.role("status")
-            v.text(if s.query.trim().is_empty() { "$COUNT features" } else if total == 0 { "No results" } else { "$total of $COUNT features" })
+            v.class("mo-foot")
+            v.aria_hidden()
+            v.span { v => v.el("kbd") { v => v.text("↑") }; v.el("kbd") { v => v.text("↓") }; v.text("move"); v.el("kbd") { v => v.text("↵") }; v.text("open"); v.el("kbd") { v => v.text("esc") }; v.text("clear") }
+            v.span { v => v.el("kbd") { v => v.text(">") }; v.text("actions"); v.el("kbd") { v => v.text("@") }; v.text("sessions"); v.el("kbd") { v => v.text("#") }; v.text("themes") }
         }
     }
 }

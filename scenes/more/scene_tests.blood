@@ -179,7 +179,9 @@ test "Pi commits before it pushes" {
 test "a background task has an id that the product can give" {
     let html = at(.Background, 4800.0)
     assert !html.contains("bg1")
-    assert html.contains("Task 1000000 exited with code 0")
+    // The installed release counts in 6 digits.
+    assert html.contains("Task 000001")
+    assert html.contains("Exit code 0")
 }
 
 test "the word count gets a text that Pi read first, and the code says that it is a part" {

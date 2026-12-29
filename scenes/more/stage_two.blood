@@ -1,8 +1,6 @@
 /// The other half of the stage.
 namespace more
 
-priv fn late(cls: str, t: f32, at: f32) -> str { if t >= at { cls.clone() } else { "$cls off" } }
-
 pub fn watch(t: f32, mut v: web.View<Msg>) {
     let again = t >= 3000.0
     let merged = t >= 4500.0
@@ -22,20 +20,33 @@ pub fn watch(t: f32, mut v: web.View<Msg>) {
             ci("checkout", if again { t >= 4100.0 } else { t >= 1300.0 }, !again, mut v)
         }
     }
-    v.div { v =>
-        v.class("mo-talk")
-        v.div { v =>
-            v.class(late("mo-card mo-tight", t, 1500.0))
-            v.p { v =>
-                v.span { v => v.class("mo-mono mo-from"); v.text("[via PR watch] ") }
-                v.text("The check “checkout” failed. The end of its log follows.")
+    panel(mut v) { v =>
+        kit.chat(mut v) { v =>
+            if t >= 1500.0 {
+                v.div { v =>
+                    v.key("in")
+                    card(Card {
+                        f: .Watch, tone: "link", state: "PR watch", source: "GitHub", name: "Pull request",
+                        text: "The check “checkout” failed. The end of its log follows.",
+                    }, mut v)
+                }
+            }
+            if t >= 2100.0 {
+                let tools: Vec<str> = ["edit"]
+                if t >= 2400.0 { tools.push("bash") }
+                if t >= 2700.0 { tools.push("bash") }
+                v.div { v =>
+                    v.key("did")
+                    kit.activity(mut v, kit.Activity { summary: kit.did(tools), time: "2s", live: t < 3000.0, many: tools.len() > 1 }) { v =>
+                        kit.step(mut v, .Done, "edit", "test/checkout.js", "+3 -1")
+                        if t >= 2400.0 { kit.step(mut v, .Done, "bash", "git commit -am \"Fix the cutoff\"", "1 file") }
+                        if t >= 2700.0 { kit.step(mut v, .Done, "bash", "git push", "pushed") }
+                    }
+                }
             }
         }
-        v.div { v => v.class(late("", t, 2100.0)); kit.step(mut v, .Done, "edit", "test/checkout.js", "+3 -1") }
-        v.div { v => v.class(late("", t, 2400.0)); kit.step(mut v, .Done, "bash", "git commit -am \"Fix the cutoff\"", "1 file") }
-        v.div { v => v.class(late("", t, 2700.0)); kit.step(mut v, .Done, "bash", "git push", "pushed") }
-        v.div { v => v.class(late("mo-small", t, 4700.0)); v.p { v => v.text("Merged. The watch ends by itself.") } }
     }
+    v.p { v => v.class(since("mo-small", t, 4700.0)); v.text("Merged. The watch ends by itself.") }
 }
 
 priv fn ci(name: str, done: bool, bad: bool, mut v: web.View<Msg>) {
@@ -50,43 +61,45 @@ priv fn ci(name: str, done: bool, bad: bool, mut v: web.View<Msg>) {
 }
 
 pub fn pip(t: f32, mut v: web.View<Msg>) {
-    v.div { v =>
-        v.class("mo-list-mini")
-        v.p { v => v.class("mo-small"); v.text("Sessions") }
-        mini("Free shipping", false, true, mut v)
+    let rows: Vec<kit.SessionRow> = []
+    if t >= 1500.0 { rows.push(kit.SessionRow { name: "Refund rounding", when: "now", state: if t < 3500.0 { .Working } else { .Quiet } }) }
+    rows.push(kit.SessionRow { name: "Free shipping", when: "2m" })
+    rows.push(kit.SessionRow { name: "Paginate order history", when: "14m" })
+    rows.push(kit.SessionRow { name: "Search synonyms", when: "1h" })
+    rows.push(kit.SessionRow { name: "Keyboard checkout", when: "2h" })
+    panel(mut v) { v =>
+        kit.session_list(mut v, rows)
         v.div { v =>
-            v.class(late("", t, 1500.0))
-            mini("Refund rounding", t < 3500.0, false, mut v)
+            v.class("mo-pip")
+            v.div { v =>
+                v.class("mo-pip-head")
+                v.span { v => v.class("mo-orb"); v.el("i") { _v => {} } }
+                v.div { v =>
+                    v.strong { v => v.text("PiP") }
+                    v.p { v => v.text("demo"); kit.icon(mut v, .Chevron) }
+                }
+                kit.icon(mut v, .Cross)
+            }
+            v.div { v =>
+                v.class("mo-pip-body")
+                v.p { v => v.class("mo-pip-you"); v.text("Fix the refund rounding in shop.") }
+                v.p { v => v.class(since("", t, 900.0)); v.text("On it. I’ll start a session for that and follow it.") }
+                v.p { v => v.class(since("", t, 3800.0)); v.text("It’s fixed. Refunds round to the cent, and the tests pass.") }
+            }
+            v.div { v =>
+                v.class("mo-pip-box")
+                kit.icon(mut v, .Clip)
+                v.span { v => v.text("Ask PiP…") }
+                kit.icon(mut v, .Mic)
+                kit.icon(mut v, .ArrowUp)
+            }
         }
-        mini("Paginate order history", false, true, mut v)
-        mini("Search synonyms", false, true, mut v)
-        mini("Keyboard checkout", false, true, mut v)
-    }
-    v.div { v =>
-        v.class("mo-pip")
-        v.p { v =>
-            v.class("mo-pip-head")
-            v.span { v => v.class("mo-orb"); v.text("π") }
-            v.strong { v => v.text("PiP") }
-        }
-        v.p { v => v.class("mo-you"); v.text("Fix the refund rounding in shop.") }
-        v.p { v => v.class(late("", t, 900.0)); v.text("On it. I’ll start a session for that and follow it.") }
-        v.p { v => v.class(late("mo-good", t, 3800.0)); v.text("It’s fixed. Refunds round to the cent, and the tests pass.") }
-    }
-}
-
-priv fn mini(name: str, work: bool, quiet: bool, mut v: web.View<Msg>) {
-    v.p { v =>
-        v.class(if work { "mo-mini is-work" } else if quiet { "mo-mini" } else { "mo-mini is-ready" })
-        v.span { v => v.class("mo-sq") }
-        v.text(name)
-        if work { v.span { v => v.class("dot") } }
     }
 }
 
 pub fn worktrees(t: f32, mut v: web.View<Msg>) {
     v.div { v =>
-        v.class("mo-card mo-main-tree")
+        v.class("screen mo-main-tree")
         kit.icon(mut v, .Folder)
         v.strong { v => v.text("shop") }
         v.code { v => v.text("main") }
@@ -94,23 +107,23 @@ pub fn worktrees(t: f32, mut v: web.View<Msg>) {
     }
     v.div { v =>
         v.class("mo-lanes is-three")
-        tree("Free shipping", "pocket/free-shipping-3f9a1c", grown(12, t, 1100.0, 2600.0), 3, t, 600.0, mut v)
-        tree("Refund rounding", "pocket/refund-rounding-b27e40", grown(48, t, 1300.0, 3400.0), 11, t, 750.0, mut v)
-        tree("Keyboard checkout", "pocket/keyboard-checkout-91d0aa", grown(131, t, 1200.0, 3700.0), 26, t, 900.0, mut v)
+        tree("Free shipping", "pocket/free-shipping-3f9a1c", grown(12, t, 1100.0, 2600.0), 3, t, 600.0, 2600.0, mut v)
+        tree("Refund rounding", "pocket/refund-rounding-b27e40", grown(48, t, 1300.0, 3400.0), 11, t, 750.0, 3400.0, mut v)
+        tree("Keyboard checkout", "pocket/keyboard-checkout-91d0aa", grown(131, t, 1200.0, 3700.0), 26, t, 900.0, 3700.0, mut v)
     }
 }
 
-priv fn tree(name: str, branch: str, plus: u32, minus: u32, t: f32, at: f32, mut v: web.View<Msg>) {
+priv fn tree(name: str, branch: str, plus: u32, minus: u32, t: f32, at: f32, to: f32, mut v: web.View<Msg>) {
     v.div { v =>
-        v.class(late("mo-card mo-tree", t, at))
-        v.strong { v => v.text(name) }
+        v.class(since("screen mo-tree", t, at))
+        v.p { v =>
+            v.class("mo-lane-head")
+            v.span { v => v.class(if t < to { "state is-live" } else { "state" }) }
+            v.strong { v => v.text(name) }
+        }
         v.code { v => v.text(branch) }
         v.p { v => v.class("mo-mono"); v.text("src/cart.js") }
-        v.p { v =>
-            v.class("mo-num")
-            v.span { v => v.class("mo-plus"); v.text("+$plus") }
-            v.span { v => v.class("mo-minus"); v.text(if plus > 0 { "-$minus" } else { "-0" }) }
-        }
+        counts(plus, if plus > 0 { minus } else { 0 }, mut v)
     }
 }
 
@@ -118,62 +131,27 @@ pub fn changes(t: f32, mut v: web.View<Msg>) {
     let seen: u32 = if t >= 3700.0 { 3 } else if t >= 2500.0 { 2 } else if t >= 1300.0 { 1 } else { 0 }
     v.p { v =>
         v.class("mo-review")
-        v.strong { v => v.text("Changes") }
-        v.span { v => v.class("mo-plus"); v.text("+5") }
-        v.span { v => v.class("mo-minus"); v.text("-2") }
-        v.span { v => v.class("mo-seen"); v.text("$seen of 3 viewed") }
+        v.span { v => v.class("mo-branch"); kit.icon(mut v, .Branch); v.text("main") }
+        v.strong { v => v.text("3 files") }
+        counts(5, 2, mut v)
+        v.span { v => v.text("$seen of 3 viewed") }
     }
     let a: Vec<kit.DiffLine> = [
         kit.DiffLine { kind: '-', text: "  return cents > 5000;" },
         kit.DiffLine { kind: '+', text: "  return cents >= 5000;" },
     ]
-    file(File { kind: "M", path: "src/shipping.js", plus: 1, minus: 1, i: 0 }, seen, a, mut v)
+    file(File { kind: "M", dir: "src/", name: "shipping.js", plus: 1, minus: 1, i: 0 }, seen, a, mut v)
     let b: Vec<kit.DiffLine> = [
         kit.DiffLine { kind: '+', text: "test('at the cutoff', () => {" },
         kit.DiffLine { kind: '+', text: "  ok(shipsFree(5000));" },
         kit.DiffLine { kind: '+', text: "});" },
     ]
-    file(File { kind: "A", path: "test/cutoff.test.js", plus: 3, minus: 0, i: 1 }, seen, b, mut v)
+    file(File { kind: "N", dir: "test/", name: "cutoff.test.js", plus: 3, minus: 0, i: 1 }, seen, b, mut v)
     let c: Vec<kit.DiffLine> = [
         kit.DiffLine { kind: '-', text: "Free shipping over $$50." },
         kit.DiffLine { kind: '+', text: "Free shipping from $$50." },
     ]
-    file(File { kind: "M", path: "README.md", plus: 1, minus: 1, i: 2 }, seen, c, mut v)
-}
-
-/// A changed file in the review.
-priv struct File {
-    kind: str
-    path: str
-    plus: u32
-    minus: u32
-    i: u32
-}
-
-priv fn file(f: File, seen: u32, lines: Vec<kit.DiffLine>, mut v: web.View<Msg>) {
-    let i = f.i
-    let plus = f.plus
-    let minus = f.minus
-    let done = seen > i
-    v.div { v =>
-        v.class(if done { "mo-file is-seen" } else if seen == i { "mo-file is-open" } else { "mo-file" })
-        v.p { v =>
-            v.class("mo-file-head")
-            v.span { v => v.class("mo-kind"); v.text(f.kind) }
-            v.code { v => v.text(f.path) }
-            v.span { v => v.class("mo-plus"); v.text("+$plus") }
-            v.span { v => v.class("mo-minus"); v.text(if minus > 0 { "-$minus" } else { "" }) }
-            v.span { v =>
-                v.class("mo-viewed")
-                v.span { v => v.class("mo-tick"); if done { kit.icon(mut v, .Check) } }
-                v.text("Viewed")
-            }
-        }
-        v.div { v =>
-            v.class("mo-fold")
-            kit.diff(mut v, lines)
-        }
-    }
+    file(File { kind: "M", dir: "", name: "README.md", plus: 1, minus: 1, i: 2 }, seen, c, mut v)
 }
 
 pub fn artifacts(t: f32, mut v: web.View<Msg>) {
@@ -204,10 +182,10 @@ pub fn artifacts(t: f32, mut v: web.View<Msg>) {
             v.el("i") { v => v.class("mo-goal"); v.el("small") { v => v.text("goal 60") } }
         }
     }
-    v.p { v =>
+    v.div { v =>
         v.key("ask$ver")
-        v.class("mo-you mo-ask")
-        v.text(if ver == 1 { "Show me the orders of this week." } else if ver == 2 { "Use the paid ones, with numbers." } else { "And draw our goal." })
+        v.class("mo-ask")
+        kit.message(mut v, kit.Message { who: "You", initials: ME, text: if ver == 1 { "Show me the orders of this week." } else if ver == 2 { "Use the paid ones, with numbers." } else { "And draw our goal." } })
     }
 }
 
@@ -223,29 +201,53 @@ priv fn day(i: u64) -> str {
     }
 }
 
+/// The visitor's initials in the demo.
+priv const ME: str = "YO"
+
 pub fn memory(p: Play, mut v: web.View<Msg>) {
     let t = p.t
     let no = p.answer == .No
-    v.div { v => v.class(late("", t, 200.0)); kit.pi_says(mut v, "The tests need the seed first. That will matter in every session here.", false) }
-    v.div { v =>
-        v.class(late(if p.answer == .None { "mo-lesson is-wait" } else if no { "mo-lesson is-no" } else { "mo-lesson is-yes" }, t, 900.0))
-        v.p { v => v.class("mo-small"); v.text(if p.answer == .None { "A new lesson, for this project, waits for you:" } else if no { "Discarded." } else { "Approved. Pi sees it with its next request." }) }
-        v.p { v => v.class("mo-lesson-text"); v.text("Run the tests with make check, not npm test.") }
-        v.div { v =>
-            v.class("mo-act")
-            if p.answer == .None {
-                kit.button(mut v, .Primary, .Reply(true)) { v => v.text("Approve") }
-                kit.button(mut v, .Quiet, .Reply(false)) { v => v.text("Discard") }
+    let text = "Run the tests with make check, not npm test."
+    panel(mut v) { v =>
+        kit.chat(mut v) { v =>
+            v.div { v => v.key("a"); kit.pi_says(mut v, "The tests need the seed first.", false) }
+            if t >= 700.0 {
+                v.div { v =>
+                    v.key("save")
+                    kit.activity(mut v, kit.Activity { summary: "Saved a lesson", time: "0s" }) { v =>
+                        kit.step(mut v, .Done, "saved a lesson", text, "")
+                        if p.answer != .None {
+                            v.p { v => v.key("done"); v.class("mo-lesson-done"); v.text(if no { "Discarded." } else { "In memory." }) }
+                        } else if t >= 900.0 {
+                            v.div { v =>
+                                v.key("ask")
+                                v.class("mo-lesson")
+                                v.div { v =>
+                                    v.p { v => v.text("A new lesson, for this project, waits for you:") }
+                                    v.strong { v => v.text(text) }
+                                }
+                                v.div { v =>
+                                    v.class("mo-yesno")
+                                    kit.button(mut v, .Primary, .Reply(true)) { v => v.text("Approve") }
+                                    kit.button(mut v, .Quiet, .Reply(false)) { v => v.text("Discard") }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
+    let ran = t > 3400.0
     v.div { v =>
-        v.class(late("mo-later", t, 2600.0))
+        v.class(since("mo-next", t, 2600.0))
         v.p { v => v.class("mo-small"); v.text("Next week, a new session") }
-        if no {
-            kit.step(mut v, if t > 3400.0 { .Failed } else { .Running }, "bash", "npm test", if t > 3400.0 { "no seed" } else { "" })
-        } else {
-            kit.step(mut v, if t > 3400.0 { .Done } else { .Running }, "bash", "make check", if t > 3400.0 { "41 passed" } else { "" })
+        kit.activity(mut v, kit.Activity { summary: kit.did(["bash"]), time: if ran { "2s" } else { "0s" }, live: !ran }) { v =>
+            if no {
+                kit.step(mut v, if ran { .Failed } else { .Running }, "bash", "npm test", if ran { "no seed" } else { "" })
+            } else {
+                kit.step(mut v, if ran { .Done } else { .Running }, "bash", "make check", if ran { "41 passed" } else { "" })
+            }
         }
     }
 }
@@ -254,25 +256,35 @@ pub fn dictation(p: Play, mut v: web.View<Msg>) {
     let sent = p.answer != .None
     let words = heard(SPOKEN, p.t - 500.0, 230.0)
     let on = p.t < 2700.0
-    v.div { v =>
-        v.class(if sent { "mo-sent" } else { "mo-sent off" })
-        kit.person(mut v, "You", "Y", true, SPOKEN)
-        v.div { v => v.class(late("", p.t, 3400.0)); kit.working(mut v, "Pi is working") }
-    }
-    v.div { v =>
-        v.class(if on { "mo-mic is-on" } else { "mo-mic" })
-        glyph(mut v, .Dictation)
-    }
-    v.div { v =>
-        v.class("mo-box")
-        v.p { v =>
-            v.class(if words.is_empty() || sent { "is-empty" } else { "" })
-            v.text(if sent { "Ask Pi anything…" } else if words.is_empty() { "Listening…" } else { words })
+    panel(mut v) { v =>
+        kit.chat(mut v) { v =>
+            if sent {
+                v.div { v => v.key("me"); kit.message(mut v, kit.Message { who: "You", initials: ME, text: SPOKEN }) }
+                if p.t >= 3400.0 { v.div { v => v.key("w"); kit.live_line(mut v, "Working", "0s", false) } }
+            }
         }
-        if p.holds() {
-            kit.button(mut v, .Primary, .Reply(true)) { v =>
-                kit.icon(mut v, .ArrowUp)
-                v.text("Send")
+        if !sent {
+            v.div { v =>
+                v.key("mic")
+                v.class(if on { "mo-mic is-on" } else { "mo-mic" })
+                glyph(mut v, .Dictation)
+            }
+        }
+        v.div { v =>
+            v.key("dock")
+            v.class("dock")
+            v.div { v =>
+                v.class("mo-send-box")
+                box(if sent { "" } else { words }, false, mut v)
+                if p.holds() {
+                    v.button { v =>
+                        v.type_attr("button")
+                        v.class("composer-send is-ready mo-send")
+                        v.aria_label("Send what you said")
+                        v.on_click(.Reply(true))
+                        kit.icon(mut v, .ArrowUp)
+                    }
+                }
             }
         }
     }
@@ -282,42 +294,57 @@ priv const SPOKEN: str = "Add a test for orders of exactly fifty dollars."
 
 pub fn assistant(t: f32, mut v: web.View<Msg>) {
     let held = t >= 300.0 && t < 2300.0
-    v.p { v =>
-        v.class("mo-hold")
-        v.el("kbd") { v => v.class(if held { "is-down" } else { "" }); v.text("Alt") }
-        v.el("kbd") { v => v.class(if held { "is-down" } else { "" }); v.text("Space") }
-        v.span { v => v.text(if held { "listening" } else if t < 300.0 { "hold to talk" } else { "let go, and it is sent" }) }
-    }
-    v.div { v =>
-        v.class("mo-wave")
-        v.aria_hidden()
-        for i in 0u32..48u32 {
-            let h = voice(i, t, held)
-            v.el("i") { v => v.style_attr("--v:$h") }
+    let answers = t >= 3000.0
+    panel(mut v) { v =>
+        v.div { v =>
+            v.class("mo-as")
+            v.p { v =>
+                v.class("mo-as-top")
+                v.strong { v => v.text("PiP") }
+                v.span { v => v.text(if held { "— Listening" } else if t < 300.0 { "— Ready" } else if !answers { "— Thinking" } else if t < 4700.0 { "— Answering" } else { "— Done" }) }
+                v.el("kbd") { v => v.text("Esc") }
+            }
+            v.p { v => v.class("mo-heard"); v.text(heard("What needs me right now?", t - 600.0, 260.0)) }
+            v.svg("0 0 480 120") { v =>
+                v.class("mo-wave")
+                v.attr("preserveAspectRatio", "none")
+                v.aria_hidden()
+                for i in 0u32..3u32 { v.svg_el("path") { v => v.attr("d", wave_line(i, t, held)) } }
+            }
+            v.p { v => v.class(since("mo-reply", t, 3000.0)); v.text(heard("One thing. Keyboard checkout waits for your approval of a push.", t - 3000.0, 150.0)) }
+            v.p { v =>
+                v.class("mo-hold")
+                v.el("kbd") { v => v.class(if held { "is-down" } else { "" }); v.text("Alt") }
+                v.el("kbd") { v => v.class(if held { "is-down" } else { "" }); v.text("Space") }
+                v.span { v => v.text(if held { "Release to send" } else if t < 300.0 { "Hold to talk" } else if answers { "Hold to follow up" } else { "Sending to PiP" }) }
+            }
         }
-    }
-    v.p { v =>
-        v.class("mo-heard")
-        v.text(heard("What needs me right now?", t - 600.0, 260.0))
-    }
-    v.div { v =>
-        v.class(late("mo-reply", t, 3000.0))
-        kit.pi_says(mut v, heard("One thing. Keyboard checkout waits for your approval of a push.", t - 3000.0, 150.0), t < 4700.0)
     }
 }
 
-/// The height of bar `i` in percent: a voice while someone talks, and a flat line when not.
-priv fn voice(i: u32, t: f32, held: bool) -> u32 {
-    if !held { return 4 }
-    let x = i.to_f32()
-    let a = std.f32.sin(x * 0.55 + t * 0.011) * std.f32.sin(x * 0.17 - t * 0.0042)
-    let edge = std.f32.sin((x + 0.5) / 48.0 * 3.14159)
-    4 + (std.f32.abs(a) * edge * 92.0).to_u32()
+/// One thread of the line, as an SVG path: a voice while someone talks, and nearly still when not.
+priv fn wave_line(i: u32, t: f32, held: bool) -> str {
+    let d = std.bytes.Bytes.new()
+    for k in 0u32..61u32 {
+        let y = 60.0 - voice(k, t + i.to_f32() * 170.0, held) * (1.0 - i.to_f32() * 0.28)
+        let x = k * 8
+        let whole = std.f32.round(y).to_u32()
+        d.push_str(if k == 0 { "M$x $whole" } else { "L$x $whole" })
+    }
+    std.text.from_utf8_lossy(d.view_of())
+}
+
+/// How far the line is from its middle at point `k`, from -52 to 52.
+priv fn voice(k: u32, t: f32, held: bool) -> f32 {
+    let x = k.to_f32()
+    let edge = std.f32.sin(x / 60.0 * 3.14159)
+    let size: f32 = if held { 52.0 } else { 3.0 }
+    std.f32.sin(x * 0.42 + t * 0.011) * std.f32.sin(x * 0.13 - t * 0.0042) * edge * size
 }
 
 pub fn pulse(t: f32, mut v: web.View<Msg>) {
     v.div { v =>
-        v.class("mo-chip")
+        v.class("screen mo-chip")
         glyph(mut v, .Pulse)
         v.strong { v => v.text("Pulse Nano") }
         v.span { v => v.text("on your CPU") }
@@ -334,7 +361,7 @@ pub fn pulse(t: f32, mut v: web.View<Msg>) {
 priv fn sorted(text: str, label: str, drop: bool, t: f32, at: f32, mut v: web.View<Msg>) {
     let judged = t >= at + 700.0
     v.div { v =>
-        v.class(late(if !judged { "mo-in" } else if drop { "mo-in is-drop" } else { "mo-in is-pass" }, t, at))
+        v.class(since(if !judged { "mo-in" } else if drop { "mo-in is-drop" } else { "mo-in is-pass" }, t, at))
         v.p { v => v.text(text) }
         v.span { v => v.class("mo-label"); v.text(if judged { label } else { "…" }) }
         v.span { v => v.class("mo-goes"); v.text(if !judged { "" } else if drop { "dropped" } else { "to Pi" }) }
@@ -353,11 +380,13 @@ pub fn extensions(p: Play, mut v: web.View<Msg>) {
         }
     }
     v.div { v =>
-        v.class(late(if on { "mo-ext is-on" } else { "mo-ext" }, p.t, 1700.0))
+        v.class(since(if on { "screen mo-ext is-on" } else { "screen mo-ext" }, p.t, 1700.0))
+        glyph(mut v, .Extensions)
         v.div { v =>
             v.strong { v => v.text("my-words") }
             v.span { v => v.text("Counts the words in a text.") }
         }
+        v.span { v => v.class("mo-onoff"); v.text(if on { "On" } else { "Off" }) }
         v.button { v =>
             v.class("mo-switch")
             v.type_attr("button")
@@ -365,15 +394,19 @@ pub fn extensions(p: Play, mut v: web.View<Msg>) {
             v.aria("checked", if on { "true" } else { "false" })
             v.aria_label("Turn on my-words")
             v.on_click(.Reply(true))
-            v.span { v => v.text(if on { "On" } else { "Off" }) }
             v.el("i") { v => v.class("mo-knob") }
         }
     }
+    let read = p.t >= 2800.0
+    let done = p.t >= 3500.0
+    let tools: Vec<str> = if p.t >= 2900.0 { ["read", "my_word_count"] } else { ["read"] }
     v.div { v =>
-        v.class("mo-steps")
-        v.div { v => v.class(late("", p.t, 2300.0)); kit.step(mut v, if p.t >= 2800.0 { .Done } else { .Running }, "read", "README.md", if p.t >= 2800.0 { "96 lines" } else { "" }) }
-        // The tool gets the text itself, not the name of a file.
-        v.div { v => v.class(late("", p.t, 2900.0)); kit.step(mut v, if p.t >= 3500.0 { .Done } else { .Running }, "my_word_count", "“# Shop The cart …”", if p.t >= 3500.0 { "812" } else { "" }) }
+        v.class(since("mo-did", p.t, 2300.0))
+        kit.activity(mut v, kit.Activity { summary: kit.did(tools), time: if done { "1s" } else { "0s" }, live: !done, many: tools.len() > 1 }) { v =>
+            kit.step(mut v, if read { .Done } else { .Running }, "read", "README.md", if read { "96 lines" } else { "" })
+            // The tool gets the text itself, not the name of a file.
+            v.div { v => v.class(since("", p.t, 2900.0)); kit.step(mut v, if done { .Done } else { .Running }, "my_word_count", "text “# Shop The cart …”", if done { "812" } else { "" }) }
+        }
     }
 }
 

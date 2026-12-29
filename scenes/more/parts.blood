@@ -1,0 +1,112 @@
+/// Parts of the app that the engine does not have, drawn after the installed release.
+namespace more
+
+/// A piece of the app's window, for the engine's parts: the turns, the message box, the status line.
+pub fn panel(mut v: web.View<Msg>, body: (mut web.View<Msg>) -> ()) {
+    v.div { v =>
+        v.class("screen mo-panel")
+        body(mut v)
+    }
+}
+
+/// The message box, as a picture. A command that was typed is in its text color.
+pub fn box(words: str, busy: bool, mut v: web.View<Msg>) {
+    let full = !words.is_empty()
+    v.div { v =>
+        v.class(if full { "mo-box is-typed" } else { "mo-box" })
+        kit.composer_still(mut v, kit.ComposerText { label: "Message", draft: words.clone(), placeholder: kit.SendMode.Steer.placeholder(busy), busy })
+    }
+}
+
+/// A message that the app itself sends into a session: from a chat, from a schedule, or about a task. It has a card of
+/// its own there, so nobody takes it for a person's words.
+pub struct Card {
+    /// The feature that gives the icon.
+    pub f: Feature
+    /// A color of the tokens.
+    pub tone: str
+    pub state: str
+    pub source: str
+    pub name: str
+    pub mono: bool = false
+    pub command: str = ""
+    pub text: str = ""
+    pub output: str = ""
+    pub facts: str = ""
+}
+
+pub fn card(c: Card, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("turn mo-ac")
+        v.style_attr("--tone:var(--${c.tone})")
+        v.div { v =>
+            v.class("mo-ac-head")
+            v.span { v => v.class("mo-ac-mark"); glyph(mut v, c.f) }
+            v.div { v =>
+                v.p { v =>
+                    v.el("b") { v => v.text(c.state) }
+                    v.text(" · ${c.source} · ${kit.CLOCK}")
+                }
+                v.strong { v =>
+                    if c.mono { v.class("is-mono") }
+                    v.text(c.name)
+                }
+            }
+        }
+        v.div { v =>
+            v.class("mo-ac-body")
+            if !c.command.is_empty() { v.code { v => v.text(c.command) } }
+            if !c.text.is_empty() { v.p { v => v.text(c.text) } }
+            if !c.output.is_empty() { v.pre { v => v.text(c.output) } }
+        }
+        v.p { v =>
+            v.class("mo-ac-foot")
+            v.span { v => v.text(c.facts) }
+            v.span { v => v.text("Show raw") }
+        }
+    }
+}
+
+/// Added and removed lines.
+pub fn counts(plus: u32, minus: u32, mut v: web.View<Msg>) {
+    v.span { v =>
+        v.class("mo-num")
+        v.span { v => v.class("is-add"); v.text("+$plus") }
+        if minus > 0 { v.span { v => v.class("is-del"); v.text("-$minus") } }
+    }
+}
+
+/// A changed file in the review.
+pub struct File {
+    /// N is a new file, and M a changed one.
+    pub kind: str
+    pub dir: str
+    pub name: str
+    pub plus: u32
+    pub minus: u32
+    pub i: u32
+}
+
+/// A file of the review: its head, and its diff until someone marks it as viewed.
+pub fn file(f: File, seen: u32, lines: Vec<kit.DiffLine>, mut v: web.View<Msg>) {
+    let done = seen > f.i
+    v.div { v =>
+        v.class(if done { "mo-file is-seen" } else if seen == f.i { "mo-file is-open" } else { "mo-file" })
+        v.p { v =>
+            v.class("mo-file-head")
+            kit.icon(mut v, .Chevron)
+            v.span { v => v.class(if f.kind == "N" { "mo-kind is-new" } else { "mo-kind" }); v.text(f.kind) }
+            v.code { v => v.text(f.dir); v.el("b") { v => v.text(f.name) } }
+            counts(f.plus, f.minus, mut v)
+            v.span { v =>
+                v.class("mo-viewed")
+                v.span { v => v.class("mo-tick"); if done { kit.icon(mut v, .Check) } }
+                v.text("Viewed")
+            }
+        }
+        v.div { v =>
+            v.class("mo-fold")
+            kit.diff(mut v, lines)
+        }
+    }
+}
