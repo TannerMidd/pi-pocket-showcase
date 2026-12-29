@@ -44,7 +44,7 @@ pub fn css() -> str {
 .is-boot .kill-hint::before { background: var(--link); }
 .is-down .kill-hint::before { background: var(--err); }
 .kill-verdict { color: var(--text); text-wrap: pretty; }
-.kill-verdict code { padding: .08em .36em; border-radius: var(--r-tag); background: var(--raised); color: var(--bright); }
+.kill-verdict code { padding: .08em .36em; border-radius: var(--r-tag); background: var(--head); color: var(--code-ink); }
 
 .pane-head { display: flex; align-items: baseline; gap: 9px; padding-bottom: 12px; font-size: .95rem; color: var(--muted); }
 .pane-head strong { color: var(--bright); font-weight: 620; }

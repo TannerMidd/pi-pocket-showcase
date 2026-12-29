@@ -105,3 +105,11 @@ test "the clock stands still off screen and clamps long frames" {
     assert t.every(30.0, 50.0) == 0.0
     assert t.every(30.0, 50.0) == 60.0
 }
+
+test "a command keeps its text when each word is in one piece" {
+    let v = web.View.new<web.NoMsg>()
+    ask_face(mut v, Ask { title: "t", reason: "r", subject: "git push  --force\nls -la" })
+    let html = v.render_html(.Static)
+    assert html.contains("<span>--force</span>\n<span>ls</span> <span>-la</span>")
+    assert html.contains("<span>push</span>  <span>--force</span>")
+}

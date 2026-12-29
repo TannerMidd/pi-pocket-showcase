@@ -33,6 +33,15 @@ with `Theme.surface` and `Theme.palette`.
 | `fill` | #ff7455 | #d0a463 | #85b7ab | #4bc76c | #57a2ff | the send button with text |
 | `bg` | #14161b | #211e1b | #282828 | #0b0c16 | #eff1f5 | the conversation, and the bar over it |
 | `well` | #090b0e | #292522 | #1a1a1a | #05060c | #e7e9ed | the calls in an activity (Lantern: its card) |
+| `time` | #bfc4cc | #afa79b | #c2ae8c | #c6dde6 | #53566f | the time in a message |
+| `face_ink` | #ffc6b9 | #d0a463 | #b5bfa3 | #a2e9c1 | #465078 | the letters in the avatar of the first person |
+| `faint` | #888c94 | #9f978c | #9c8d74 | #96a8b1 | #676a81 | quiet words: the time of a run, "Esc ×2 stops", a side message’s time |
+| `place` | #9fa3ab | #afa79b | #ae9d7e | #b3c8cf | #51546d | a place in the navigation that is not chosen |
+| `rail` | #111318 | #211e1b | #0d0d0d | #020205 | #d6d8db | the places at the left of a wide window |
+| `list` | #14161b | #1b1816 | #171717 | #04050b | #e1e3e7 | the list of sessions |
+| `find` | #202228 | #292522 | #2e2d2b | #151721 | #e6e7eb | its search field |
+| `tabs` | #060709 | #292522 | #111111 | #030307 | #e3e5eb | its tabs |
+| `note` | #382524 | #393025 | #363e3d | #112921 | #cbd6f6 | your message in the side chat |
 
 The app's names for our themes: `pocket-neutral` (its default), `lantern`, `gruvbox`, `hackerman`, `catppuccin-latte`.
 

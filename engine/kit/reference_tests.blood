@@ -24,6 +24,15 @@ priv fn drawn(t: Theme, name: str) -> Option<u32> {
         "mode" => f.mode,
         "here" => f.here,
         "stop" => f.stop,
+        "time" => f.time,
+        "face_ink" => f.face_ink,
+        "faint" => f.faint,
+        "place" => f.place,
+        "rail" => f.rail,
+        "list" => f.list,
+        "find" => f.find,
+        "tabs" => f.tabs,
+        "note" => f.note,
         "fill" => p.fill,
         "bg" => p.bg,
         "well" => if t == .Lantern { p.card } else { p.well },
@@ -62,6 +71,6 @@ test "the themes have the pixels of the real app" {
             }
             rows += 1
         }
-        assert rows == 22
+        assert rows == 31
     }
 }

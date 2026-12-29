@@ -72,7 +72,7 @@ pub fn css() -> str {
 .is-side .crew-main .dock, .is-side .crew-main summary { visibility: hidden; }
 .crew-side-head { flex: none; display: flex; align-items: center; gap: 8u; height: 69u; margin: 0 -12u 9u; padding: 12u 12u 0 20u; box-shadow: inset 0 -1px var(--hair); }
 .crew-side-head strong { font-size: 16.5u; font-weight: 600; color: var(--bright); }
-.crew-count { padding: 0 6u; min-width: 21u; border-radius: var(--r-pill); background: var(--hair); font: 500 11u/18u var(--mono); text-align: center; color: var(--muted); }
+.crew-count { padding: 0 6u; min-width: 21u; border-radius: var(--r-pill); background: var(--hair); font: 500 11u/18u var(--mono); text-align: center; color: var(--soft); }
 .crew-close { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -6u 0 auto; color: var(--soft); }
 .crew-close:hover { color: var(--bright); }
 .crew-close .ico { width: 20u; height: 20u; }
@@ -80,7 +80,7 @@ pub fn css() -> str {
 .crew-here strong { flex: 1; font-size: 13u; font-weight: 500; color: var(--bright); }
 .crew-here > .ico { width: 12u; height: 12u; margin-left: -2u; transform: rotate(90deg); }
 .crew-stack { display: flex; }
-.crew-stack .avatar { width: 24u; height: 24u; font-size: 9.6u; background: color-mix(in srgb, var(--who) 24%, var(--card)); }
+.crew-stack .avatar { width: 24u; height: 24u; font-size: 9.6u; background: color-mix(in srgb, var(--who) var(--av), var(--card)); }
 .crew-stack .avatar + .avatar { margin-left: -5u; box-shadow: 0 0 0 1.5u var(--card); }
 .crew-kinds { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4u 10u; margin-top: 12u; }
 .crew-seg { display: flex; height: 34u; padding: 3u; border-radius: var(--r-control); background: var(--card); font-size: 12.5u; font-weight: 500; color: var(--soft); }
@@ -96,7 +96,7 @@ pub fn css() -> str {
 .crew-from { display: flex; align-items: baseline; gap: 6u; margin-bottom: 3u; padding: 0 4u; }
 .crew-words { width: fit-content; max-width: 85%; padding: 8u 12u; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-tag); background: var(--head); font-size: 13.5u; line-height: 21u; color: var(--bright); }
 .is-mine .crew-from { justify-content: flex-end; }
-.is-mine .crew-words { margin-left: auto; border-radius: var(--r-card) var(--r-card) var(--r-tag) var(--r-card); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.is-mine .crew-words { margin-left: auto; border-radius: var(--r-card) var(--r-card) var(--r-tag) var(--r-card); background: var(--note); }
 .crew-side .crew-typing { flex: none; padding-top: 4u; }
 .crew-compose { flex: none; display: flex; align-items: center; gap: 6u; min-height: 40u; padding: 4u 4u 4u 14u; border: 1px solid var(--hair-2); border-radius: var(--r-sheet); background: var(--card); }
 .crew-compose:focus-within { border-color: color-mix(in srgb, var(--accent) 56%, transparent); }
