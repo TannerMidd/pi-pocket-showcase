@@ -10,6 +10,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             kit.title(mut v, .Crew, "One run. Many hands.")
             people(s, mut v)
             session(s, mut v)
+            say(s, mut v)
             foot(s, mut v)
         }
         kit.anchor(mut v, .Crew, 5)
@@ -74,12 +75,7 @@ priv fn person(s: State, w: Who, x: f32, on_line: bool, mut v: web.View<Msg>) {
             v.aria_hidden()
             v.text(match w { .You => "Y", .Mia => "M", .Jonas => "J", .Ada => "A" })
             if p.typing != .Nowhere {
-                v.span { v =>
-                    v.class("crew-dots")
-                    v.el("i") { _v => {} }
-                    v.el("i") { _v => {} }
-                    v.el("i") { _v => {} }
-                }
+                dots(mut v)
             }
         }
         v.span { v =>
@@ -101,117 +97,174 @@ priv fn who_class(w: Who) -> str {
 
 // ── The session ─────────────────────────────────────────────────────────────
 
+priv const ME: str = "YO"
+
+/// The visitor is "you" in a list, as in the app.
+priv fn by(w: Who) -> str { if w == .You { "you" } else { w.label() } }
+
+priv fn initials(w: Who) -> str { match w { .You => ME, .Mia => "MI", .Jonas => "JO", .Ada => "AD" } }
+
+/// The color of a person: the same on the strand, in a message and in the side chat.
+priv fn tone(w: Who) -> str { match w { .You => "", .Mia => "--link", .Jonas => "--plum", .Ada => "--ok" } }
+
+priv fn send_mode(m: Mode) -> kit.SendMode { match m { .Steer => .Steer, .Queue => .Queue, .Interrupt => .Interrupt } }
+
 priv fn session(s: State, mut v: web.View<Msg>) {
-    let _n = s.room.here()
     kit.desktop(mut v, "The shared session", if s.side { "crew-win is-side" } else { "crew-win" }) { v =>
         v.div { v =>
-            v.class("crew-bar")
-            kit.chat_bar(mut v, kit.ChatHead { name: "Discount codes", folder: "shop" })
-            v.div { v =>
-                v.class("crew-tabs")
-                tab(s, "Pi", false, mut v)
-                tab(s, if notes(s.room) > s.seen && !s.side { "Side chat, new" } else { "Side chat" }, true, mut v)
-            }
-        }
-        v.div { v =>
             v.class("crew-panes")
+            kit.rail(mut v, ME)
             v.div { v =>
                 v.class("crew-main")
                 kit.anchor(mut v, .Crew, 3)
-                kit.chat(mut v) { v =>
-                    for t in s.room.turns { turn(s, t, mut v) }
-                }
+                bar(s, mut v)
+                kit.chat(mut v) { v => turns(s, mut v) }
                 dock(s, mut v)
+                kit.status_line(mut v, kit.Status { here: s.room.here(), cache: 66, cost: "$$0.12", up: s.room.up })
+                kit.bottom_nav(mut v, ME)
             }
             side(s, mut v)
         }
-        if !s.room.up {
-            v.p { v =>
-                v.key("offline")
-                v.class("crew-offline")
-                v.text("Server down. Reconnecting…")
+    }
+}
+
+/// On a phone the people button opens the side chat. On a wide screen the side chat is always there, and the app's own
+/// button is only a drawing.
+priv fn bar(s: State, mut v: web.View<Msg>) {
+    let more = s.room.here() - 2
+    let state: kit.Session = if s.room.busy() { .Working } else { .Quiet }
+    kit.chat_bar_with(mut v, kit.ChatHead { name: "Discount codes", folder: "shop", state, added: 32, removed: 1, mate: "MI", more }) { v =>
+        v.button { v =>
+            v.type_attr("button")
+            v.id("crew-people")
+            v.class("bar-people crew-people-button")
+            v.aria("expanded", if s.side { "true" } else { "false" })
+            v.on_click(.Tab(!s.side))
+            let fresh = unread(s)
+            kit.hidden_text(mut v, if fresh > 0 { "People and side chat, $fresh new" } else { "People and side chat" })
+            v.span { v =>
+                v.class("avatar")
+                v.aria_hidden()
+                v.text("MI")
             }
+            if more > 0 { v.span { v => v.class("bar-more"); v.aria_hidden(); v.text("+$more") } }
+            if fresh > 0 { v.span { v => v.class("crew-fresh"); v.aria_hidden(); v.text("$fresh") } }
         }
     }
 }
 
-priv fn tab(s: State, text: str, side: bool, mut v: web.View<Msg>) {
-    v.button { v =>
-        v.type_attr("button")
-        v.aria("pressed", if s.side == side { "true" } else { "false" })
-        v.on_click(.Tab(side))
-        v.text(text)
+/// Side messages that the visitor has not seen, on a phone.
+priv fn unread(s: State) -> u32 {
+    if s.side { return 0 }
+    let n: u32 = 0
+    for m in s.room.chat { if m.who != .You && !m.event && m.id + 1 > s.seen { n += 1 } }
+    n
+}
+
+priv fn is_call(t: Turn) -> bool { t.part == .Work && !t.act.tool.is_empty() }
+
+priv fn turns(s: State, mut v: web.View<Msg>) {
+    let all = s.room.turns
+    let i: u64 = 0
+    while i < all.len() {
+        let from = i
+        i += 1
+        if !is_call(all[from]) {
+            words(s, all[from], mut v)
+            continue
+        }
+        // The app shows the calls between two texts as one group.
+        while i < all.len() && is_call(all[i]) { i += 1 }
+        calls(s, from, i, mut v)
+    }
+    v.div { v =>
+        v.key("now")
+        if s.room.busy() {
+            kit.live_line(mut v, "Working", kit.took(s.room.ran), false)
+        } else {
+            kit.answer_tools(mut v)
+        }
     }
 }
 
-priv fn turn(s: State, t: Turn, mut v: web.View<Msg>) {
+priv fn words(s: State, t: Turn, mut v: web.View<Msg>) {
     let id = t.id
     v.div { v =>
         v.key("t$id")
         v.class("crew-turn")
-        match t.part {
-            .Message(w, via) => {
-                let k = who_class(w)
-                v.div { v =>
-                    v.class(if w == .You { "crew-msg is-mine $k" } else { "crew-msg $k" })
-                    v.p { v =>
-                        v.class("crew-from")
-                        v.strong { v => v.text(w.label()) }
-                        if via is .Sent(m) { v.span { v => v.text(m.label()) } }
-                    }
-                    v.p { v => v.text(t.act.text) }
-                }
-            }
-            .Work => {
-                let live = t.mark == .Live
-                if t.act.tool.is_empty() {
-                    kit.pi_says(mut v, if live { said(t.act.text, s.room.progress()) } else { t.act.text.clone() }, live)
-                    if t.mark == .Stopped {
-                        v.p { v =>
-                            v.class("crew-stopped")
-                            v.text("Stopped.")
-                        }
-                    }
-                } else {
-                    let mark: kit.StepMark = match t.mark {
-                        .Live => .Running,
-                        .Done => .Done,
-                        .Stopped => .Failed,
-                        .Cut => .Interrupted,
-                    }
-                    kit.step(mut v, mark, t.act.tool, t.act.text, match t.mark {
-                        .Live => "",
-                        .Done => t.act.result.clone(),
-                        .Stopped => "stopped",
-                        .Cut => "cut off",
-                    })
-                }
+        if t.part is .Message(w, _) {
+            kit.message(mut v, kit.Message { who: w.label(), initials: initials(w), text: t.act.text.clone(), tone: tone(w) })
+            return
+        }
+        let live = t.mark == .Live
+        kit.pi_says(mut v, if live { said(t.act.text, s.room.progress()) } else { t.act.text.clone() }, live)
+        if t.mark == .Stopped {
+            v.p { v =>
+                v.class("crew-stopped")
+                v.text("Stopped.")
             }
         }
     }
 }
 
-/// Everything between the conversation and the lower edge: who types, who drives, what waits, and the message box.
+priv fn calls(s: State, from: u64, to: u64, mut v: web.View<Msg>) {
+    let all = s.room.turns
+    let id = all[from].id
+    let tools: Vec<str> = []
+    let time: f32 = 0.0
+    let live = false
+    for i in from..to {
+        tools.push(all[i].act.tool.clone())
+        if all[i].mark == .Live {
+            live = true
+            time += s.room.at
+        } else {
+            time += all[i].act.length()
+        }
+    }
+    v.div { v =>
+        v.key("t$id")
+        let head = kit.Activity { summary: kit.did(tools), time: kit.took(time), live, many: tools.len() > 1 }
+        kit.activity(mut v, head) { v => for i in from..to { call(all[i], mut v) } }
+    }
+}
+
+priv fn call(t: Turn, mut v: web.View<Msg>) {
+    let (mark, result): (kit.StepMark, str) = match t.mark {
+        .Live => (.Running, ""),
+        .Done => (.Done, t.act.result.clone()),
+        .Stopped => (.Failed, "stopped"),
+        .Cut => (.Interrupted, "cut off"),
+    }
+    kit.step(mut v, mark, t.act.tool, t.act.text, result)
+}
+
+/// Everything between the conversation and the status line: who types, what waits, who drives, and the message box.
 priv fn dock(s: State, mut v: web.View<Msg>) {
     v.div { v =>
-        v.class("crew-dock")
+        v.class("dock")
         typing(s, .Pi, mut v)
         for m in s.room.inbox {
             let id = m.id
-            v.p { v =>
+            v.div { v =>
                 v.key("w$id")
-                v.class("crew-wait ${who_class(m.who)}")
-                v.span { v => v.text(m.mode.label()) }
-                v.strong { v => v.text(m.who.label()) }
-                v.span { v => v.class("crew-wait-text"); v.text(m.text) }
+                kit.queued(mut v, send_mode(m.mode), by(m.who), m.text)
             }
         }
-        if shows_wheel(s) { wheel(s, mut v) }
-        if s.room.may_send(.You) { box(s, mut v) } else {
-            v.p { v =>
-                v.key("blocked")
-                v.class("crew-blocked")
-                v.text(if s.room.person(.You).steers { "Only the driver sends to Pi now." } else { if s.room.halted { "You are view only now, so Pi stopped your run. You can still read and chat." } else { "You are view only. You can read and chat, but not send to Pi." } })
+        if s.room.turn_taking { wheel(s, mut v) }
+        if s.room.may_send(.You) {
+            v.div { v =>
+                v.key("box")
+                box(s, mut v)
+            }
+        } else if !s.room.person(.You).steers {
+            v.div { v =>
+                v.key("viewer")
+                v.class("driver crew-viewer")
+                v.p { v =>
+                    v.strong { v => v.text("View only.") }
+                    v.span { v => v.text("You can read along and chat here.") }
+                }
             }
         }
     }
@@ -224,140 +277,215 @@ priv fn typing(s: State, place: Place, mut v: web.View<Msg>) {
             v.p { v =>
                 v.key("typing")
                 v.class("crew-typing")
-                v.text(if place == .Pi { "$name is writing to Pi…" } else { "$name is writing…" })
+                dots(mut v)
+                v.text(if place == .Pi { "$name is writing to Pi…" } else { "$name is typing…" })
             }
         }
+    }
+}
+
+priv fn dots(mut v: web.View<Msg>) {
+    v.span { v =>
+        v.class("crew-dots")
+        v.aria_hidden()
+        for _ in 0..3 { v.el("i") { _v => {} } }
     }
 }
 
 priv fn box(s: State, mut v: web.View<Msg>) {
-    v.div { v =>
-        v.key("box")
-        v.class("crew-box")
-        kit.composer(mut v, kit.ComposerText { label: "Message to Pi", draft: s.draft.clone() }, .Typed, .Sent)
-        v.div { v =>
-            v.class("crew-modes")
-            v.div { v =>
-                v.class("crew-pick")
-                v.role("group")
-                v.aria_label("How the message goes while Pi works")
-                pick(s, .Steer, mut v)
-                pick(s, .Queue, mut v)
-                pick(s, .Interrupt, mut v)
-            }
-            v.p { v =>
-                v.class(if s.told_for > 0.0 { "crew-hint is-told" } else { "crew-hint" })
-                v.role("status")
-                v.text(if s.told_for > 0.0 { s.told.clone() } else { hint(s) })
-            }
-        }
-    }
+    let busy = s.room.busy()
+    let mode = send_mode(s.mode)
+    let text = kit.ComposerText { label: "Message to Pi", draft: s.draft.clone(), placeholder: mode.placeholder(busy), busy, mode, menu: s.menu }
+    let on = kit.ModeMsgs<Msg> { steer: .Pick(.Steer), queue: .Pick(.Queue), interrupt: .Pick(.Interrupt), menu: .Menu }
+    kit.composer_modes(mut v, text, .Typed, .Sent, on)
 }
 
-priv fn pick(s: State, m: Mode, mut v: web.View<Msg>) {
-    v.button { v =>
-        v.type_attr("button")
-        v.aria("pressed", if s.mode == m { "true" } else { "false" })
-        // It keeps the focus while Pi is free.
-        v.aria("disabled", if s.room.busy() { "false" } else { "true" })
-        v.on_click(.Pick(m))
-        v.text(m.label())
-    }
-}
-
-/// What the chosen way does.
-pub fn hint(s: State) -> str {
-    if !s.room.busy() { return "Pi is free. It starts at once." }
-    match s.mode {
-        .Steer => "Joins the run after this step.",
-        .Queue => "Waits until the run is over.",
-        .Interrupt => "Stops this step now and goes first.",
-    }
-}
-
+/// The app's bar for people who take turns.
 priv fn wheel(s: State, mut v: web.View<Msg>) {
     let r = s.room
     let mine = r.driver == .Some(.You)
+    let name = if r.driver is .Some(d) { d.label() } else { "" }
+    let asked = r.asks.contains(.You)
+    let jonas = mine && r.asks.contains(.Jonas)
     v.div { v =>
         v.key("wheel")
         v.id("crew-wheel")
-        v.class(if mine { "crew-wheel is-mine" } else { "crew-wheel" })
+        v.class("crew-wheel")
         v.attr("tabindex", "-1")
         v.role("group")
         v.aria_label("Who drives")
-        v.p { v =>
-            v.role("status")
-            let asks = r.asks.contains(.Jonas)
+        let bar = kit.Driver { label: if mine { "You’re driving" } else { "$name is driving" }, mine, asks: if jonas { "Jonas asks to drive" } else { "" } }
+        kit.driver_bar(mut v, bar) { v =>
             if mine {
-                v.text(if asks { "You drive. Jonas asks to drive." } else { "You drive. Only you send to Pi." })
-            } else if r.driver is .Some(d) {
-                let name = d.label()
-                v.text("$name drives.")
-            } else {
-                v.text(if r.person(.You).steers { "Too many cooks?" } else { "Everyone who can steer sends." })
-            }
-        }
-        if mine {
-            let name = r.heir().label()
-            small("Hand over to $name", .Hand, true, mut v)
-            small("Let everyone send", .Open, false, mut v)
-        } else if r.driver is .Some(_) {
-            if r.person(.You).steers {
-                small(if r.asks.contains(.You) { "Asked" } else { "Ask to drive" }, .Ask, true, mut v)
-            }
-        } else if r.person(.You).steers {
-            small("Take the wheel", .Take, true, mut v)
-        }
-    }
-}
-
-priv fn small(text: str, msg: Msg, main: bool, mut v: web.View<Msg>) {
-    v.button { v =>
-        v.key(if main { "main" } else { "other" })
-        v.type_attr("button")
-        v.class(if main { "crew-small is-main" } else { "crew-small" })
-        v.on_click(msg)
-        v.text(text)
-    }
-}
-
-priv fn side(s: State, mut v: web.View<Msg>) {
-    v.div { v =>
-        v.class("crew-side")
-        v.role("group")
-        v.aria_label("Side chat")
-        v.p { v =>
-            v.class("crew-side-head")
-            v.strong { v => v.text("Side chat") }
-            v.span { v => v.text("hidden from Pi") }
-        }
-        kit.chat(mut v) { v =>
-            for m in s.room.chat {
-                let id = m.id
-                let name = m.who.label()
-                let k = who_class(m.who)
-                if m.event {
-                    v.p { v =>
-                        v.key("n$id")
-                        v.class("crew-event")
-                        v.text("$name ${m.text}")
-                    }
-                } else {
-                    v.div { v =>
-                        v.key("n$id")
-                        v.class(if m.who == .You { "crew-note is-mine" } else { "crew-note $k" })
-                        if m.who != .You { v.strong { v => v.text(name) } }
-                        v.p { v => v.text(m.text) }
-                    }
+                let to = r.heir().label()
+                v.button { v =>
+                    v.key("hand")
+                    v.type_attr("button")
+                    v.class(if jonas { "mini is-main" } else { "mini" })
+                    v.aria_label("Hand over to $to")
+                    v.on_click(.Hand)
+                    v.text(if jonas { "Hand over" } else { "Hand over to $to" })
+                }
+            } else if r.person(.You).steers {
+                v.button { v =>
+                    v.key("ask")
+                    v.type_attr("button")
+                    v.class("mini")
+                    v.aria("disabled", if asked { "true" } else { "false" })
+                    v.on_click(.Ask)
+                    v.text(if asked { "Asked ✓" } else { "Ask to drive" })
                 }
             }
         }
-        typing(s, .Side, mut v)
-        kit.composer(mut v, kit.ComposerText { label: "Message to the people here", draft: s.side_draft.clone(), placeholder: "Message the people here…" }, .SideTyped, .SideSent)
     }
 }
 
+/// The people panel: a window beside the conversation, and a sheet over it on a phone.
+priv fn side(s: State, mut v: web.View<Msg>) {
+    let here = s.room.here()
+    v.div { v =>
+        v.id("crew-side")
+        v.class("crew-side")
+        v.attr("tabindex", "-1")
+        v.role("group")
+        v.aria_label("People and side chat")
+        v.div { v =>
+            v.class("crew-side-head")
+            v.strong { v => v.text("People") }
+            v.span { v => v.class("crew-count"); v.text("$here") }
+            v.button { v =>
+                v.type_attr("button")
+                v.class("crew-close")
+                v.aria_label("Close the side chat")
+                v.on_click(.Tab(false))
+                kit.icon(mut v, .Cross)
+            }
+        }
+        v.div { v =>
+            v.class("crew-here")
+            v.aria_hidden()
+            v.span { v =>
+                v.class("crew-stack")
+                for p in s.room.people {
+                    if !p.here { continue }
+                    let t = tone(p.who)
+                    v.span { v =>
+                        v.class("avatar")
+                        if !t.is_empty() { v.style_attr("--who:var($t)") }
+                        v.text(initials(p.who))
+                    }
+                }
+            }
+            let rest = here - 2
+            v.strong { v => v.text(if rest > 0 { "You, Mia +$rest" } else { "You, Mia" }) }
+            v.span { v => v.text("Show") }
+            kit.icon(mut v, .Chevron)
+        }
+        v.div { v =>
+            v.class("crew-kinds")
+            v.p { v =>
+                v.class("crew-seg")
+                v.aria_hidden()
+                v.span { v => v.class("is-here"); v.text("Chat") }
+                v.span { v => v.text("Pinned") }
+                v.span { v => v.text("Notes") }
+            }
+            v.p { v =>
+                v.class("crew-hidden")
+                kit.icon(mut v, .Eye)
+                v.text("Side chat · hidden from Pi")
+            }
+        }
+        kit.chat(mut v) { v => for m in s.room.chat { note(m, mut v) } }
+        typing(s, .Side, mut v)
+        compose(s, mut v)
+    }
+}
+
+priv fn note(m: Note, mut v: web.View<Msg>) {
+    let id = m.id
+    let t = tone(m.who)
+    v.div { v =>
+        v.key("n$id")
+        if !t.is_empty() { v.style_attr("--who:var($t)") }
+        if m.event {
+            v.class("crew-event")
+            v.strong { v => v.text(m.who.label()) }
+            v.text(" ${m.text} · ${kit.CLOCK}")
+            return
+        }
+        v.class(if m.who == .You { "crew-note is-mine" } else { "crew-note" })
+        v.p { v =>
+            v.class("crew-from")
+            v.strong { v => v.text(m.who.label()) }
+            v.span { v => v.aria_hidden(); v.text(kit.CLOCK) }
+        }
+        v.p { v => v.class("crew-words"); v.text(m.text) }
+    }
+}
+
+priv fn compose(s: State, mut v: web.View<Msg>) {
+    let _ = v.open("form")
+    v.class("crew-compose")
+    v.on_submit(.SideSent)
+    let _ = v.open("input")
+    v.type_attr("text")
+    v.name_attr("side")
+    v.attr("autocomplete", "off")
+    v.attr("enterkeyhint", "send")
+    v.attr("maxlength", "140")
+    v.aria_label("Message to the people here")
+    v.placeholder("Message… @ to mention")
+    v.value_prop(s.side_draft)
+    v.on_input(.SideTyped)
+    v.close()
+    v.button { v =>
+        v.type_attr("submit")
+        v.class(if s.side_draft.trim().is_empty() { "crew-send" } else { "crew-send is-ready" })
+        v.aria_label("Send to the people here")
+        kit.icon(mut v, .ArrowUp)
+    }
+    v.close()
+}
+
 // ── Under the session ───────────────────────────────────────────────────────
+
+/// What the visitor's choice does, and what became of the last message.
+pub fn hint(s: State) -> str {
+    let r = s.room
+    if r.halted && !r.person(.You).steers { return "You can’t steer now, so Pi stopped the run that was yours." }
+    if !r.person(.You).steers { return "You can read and chat, but not send to Pi." }
+    if s.told_for > 0.0 { return s.told.clone() }
+    if r.turn_taking {
+        if r.driver == .Some(.You) { return "You take turns. Only the driver sends to Pi." }
+        return "Only the driver sends to Pi now. Ask for the wheel."
+    }
+    if !r.busy() { return "Pi is free. Your message starts at once." }
+    match s.mode {
+        .Steer => "Steer: your message joins the run after this step.",
+        .Queue => "Queue: your message waits until the run is over.",
+        .Interrupt => "Interrupt: Pi stops this step, and your message goes first.",
+    }
+}
+
+priv fn say(s: State, mut v: web.View<Msg>) {
+    let r = s.room
+    let mine = r.driver == .Some(.You)
+    v.div { v =>
+        v.class("crew-say")
+        v.p { v =>
+            v.class(if s.told_for > 0.0 { "is-told" } else { "" })
+            v.role("status")
+            v.text(hint(s))
+        }
+        if mine || (shows_wheel(s) && !r.turn_taking && r.person(.You).steers) {
+            kit.button(mut v, .Quiet, if mine { .Open } else { .Take }) { v =>
+                kit.icon(mut v, .Wheel)
+                v.text(if mine { "Turn off take turns" } else { "Take turns" })
+            }
+        }
+    }
+}
 
 priv fn foot(s: State, mut v: web.View<Msg>) {
     v.div { v =>

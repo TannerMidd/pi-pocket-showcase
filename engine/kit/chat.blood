@@ -61,7 +61,7 @@ pub fn message<M: std.Storable>(mut v: web.View<M>, m: Message) {
             v.class("person-head")
             v.span { v =>
                 v.class("avatar")
-                if !m.tone.is_empty() { v.style_attr("--who:var(${m.tone});--face:color-mix(in srgb,var(${m.tone}) var(--tint),transparent)") }
+                if !m.tone.is_empty() { v.style_attr("--who:var(${m.tone});--face:color-mix(in srgb,var(${m.tone}) var(--tint),transparent);--face-ink:color-mix(in oklab,var(${m.tone}) var(--tint-ink),var(--bright))") }
                 v.aria_hidden()
                 v.text(m.initials)
             }
@@ -393,7 +393,20 @@ pub fn ask_face<M: std.Storable>(mut v: web.View<M>, a: Ask) {
     v.pre { v =>
         v.class("ask-cmd")
         if a.shell { v.span { v => v.text("$$ ") } }
-        v.code { v => v.text(a.subject) }
+        v.code { v => cmd_words(mut v, a.subject) }
+    }
+}
+
+/// The words of a command, each in one piece. The text stays the same.
+priv fn cmd_words<M: std.Storable>(mut v: web.View<M>, text: str) {
+    let lines = text.split("\n")
+    for i in 0..lines.len() {
+        if i > 0 { v.text("\n") }
+        let words = lines[i].split(" ")
+        for k in 0..words.len() {
+            if k > 0 { v.text(" ") }
+            if !words[k].is_empty() { v.span { v => v.text(words[k]) } }
+        }
     }
 }
 

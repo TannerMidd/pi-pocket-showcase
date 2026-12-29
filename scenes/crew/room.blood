@@ -148,6 +148,8 @@ pub struct Room {
     pub halted: bool
     /// Time in the step that runs now.
     pub at: f32
+    /// Time that Pi has worked on this run.
+    pub ran: f32
     pub up: bool
     /// Time since Pi had nothing to do.
     priv rest: f32
@@ -187,7 +189,7 @@ pub fn Room.new() -> Room {
             Person { who: .Ada, here: false, steers: false, typing: .Nowhere },
         ],
         turns: [], plan: [], inbox: [], chat: [],
-        turn_taking: false, driver: .None, asks: [], landed: [], works_for: .Mia, halted: false, at: 0.0, up: true,
+        turn_taking: false, driver: .None, asks: [], landed: [], works_for: .Mia, halted: false, at: 0.0, ran: 500.0, up: true,
         rest: 0.0, scene_no: 0, next_in: 1100.0, typed: .None, wheel_in: 0.0, next: 0,
     }
     r.message(.Mia, .Direct, FIRST)
@@ -349,6 +351,7 @@ priv fn Room.turn_over(mut r: Room, tool: bool) -> Event {
     r.landed.clear()
     if r.plan.is_empty() {
         r.plan = work_for(r.take_all())
+        r.ran = 0.0
     } else if tool {
         let at: u64 = 0
         while r.first_steer() is .Some(i) {
@@ -370,6 +373,7 @@ pub fn Room.step(mut r: Room, ms: f32) -> Event {
     let out: Event = .Nothing
     if r.busy() {
         r.at += ms
+        r.ran += ms
         let n = r.turns.len() - 1
         if r.at >= r.turns[n].act.length() {
             r.turns[n].mark = .Done
@@ -378,6 +382,7 @@ pub fn Room.step(mut r: Room, ms: f32) -> Event {
         }
     } else {
         r.rest += ms
+        r.ran = 0.0
     }
     let others = r.others(ms)
     if others != .Nothing && out != .Landed { out = others }

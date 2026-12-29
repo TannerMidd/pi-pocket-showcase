@@ -6,6 +6,8 @@ pub enum Msg {
     Typed
     Sent
     Pick(Mode)
+    /// The menu of the ways to send, on a phone.
+    Menu
     SideTyped
     SideSent
     /// The visitor takes the wheel, asks for it, hands it over, or lets everyone send.
@@ -15,7 +17,7 @@ pub enum Msg {
     Open
     /// View only, or able to steer again.
     Role
-    /// On a phone: the conversation or the side chat.
+    /// On a phone: opens and closes the side chat.
     Tab(bool)
     Move
     Down
@@ -25,6 +27,7 @@ pub struct State {
     pub tick: kit.Ticker
     pub room: Room
     pub mode: Mode
+    pub menu: bool
     pub draft: str
     pub draft_no: u64
     pub side_draft: str
@@ -64,7 +67,7 @@ pub fn new(_init: str) -> State {
     let room = Room.new()
     let line = strands(room)
     State {
-        tick: kit.Ticker.new(), room: move room, mode: .Steer, draft: DRAFTS[0], draft_no: 0,
+        tick: kit.Ticker.new(), room: move room, mode: .Steer, menu: false, draft: DRAFTS[0], draft_no: 0,
         side_draft: SIDE_DRAFTS[0], side_no: 0, side: false, seen: 1, age: 0.0, sends: 0, told: "", told_for: 0.0,
         ping: [], ping_for: 0.0, line, gather: 0.0, swing: 0.0, broke: 0.0,
     }
@@ -145,7 +148,11 @@ priv fn landed(r: Room) -> str {
 pub fn shows_wheel(s: State) -> bool { s.sends > 0 || s.age > WHEEL_AFTER || s.room.turn_taking }
 
 /// An interrupt is for the run it was chosen in. An unused one must not stop the next run.
-priv fn rest_mode(mut s: State) { if s.mode == .Interrupt && !s.room.busy() { s.mode = .Steer } }
+priv fn rest_mode(mut s: State) {
+    if s.room.busy() { return }
+    s.menu = false
+    if s.mode == .Interrupt { s.mode = .Steer }
+}
 
 pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
     match msg {
@@ -155,13 +162,19 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
             // As in the product, there is a choice only while Pi works.
             if !s.room.busy() { return false }
             s.mode = m
+            s.menu = false
             s.told_for = 0.0
+        }
+        .Menu => {
+            if !s.room.busy() { return false }
+            s.menu = !s.menu
         }
         .Sent => {
             let text = s.draft.clone()
             let e = s.room.send(.You, s.mode, text)
             if e == .Nothing { return false }
             s.sends += 1
+            s.menu = false
             s.draft_no = (s.draft_no + 1) % DRAFTS.len()
             s.draft = DRAFTS[s.draft_no]
             if e == .Broke { s.tell_you("The run stopped, and your message went first.") }
@@ -186,6 +199,8 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
             let to = s.room.heir()
             if !s.room.hand(.You, to) { return false }
             wheel_moved(mut s, mut cmds)
+            // The button that had the focus is gone.
+            cmds.focus_sel_no_scroll("#crew-wheel")
         }
         .Open => {
             if !s.room.open_up(.You) { return false }
@@ -199,7 +214,10 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
             heard(mut s, e, mut cmds)
             rest_mode(mut s)
         }
-        .Tab(side) => s.side = side,
+        .Tab(side) => {
+            s.side = side
+            cmds.focus_sel_no_scroll(if side { "#crew-side" } else { "#crew-people" })
+        }
         .Move => {
             kit.pointer_send(mut cmds, ev, false)
             return false
@@ -218,8 +236,6 @@ priv fn wheel_moved(mut s: State, mut cmds: web.Cmds<Msg>) {
     s.swing = SWING_MS
     kit.line_pulse(mut cmds, .Crew)
     tell(mut s, mut cmds)
-    // The button that had the focus is gone.
-    cmds.focus_sel_no_scroll("#crew-wheel")
 }
 
 /// The number of the newest side message from someone else. It only grows.

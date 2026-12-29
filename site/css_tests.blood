@@ -17,6 +17,8 @@ priv fn exceptions() -> Vec<Except> {
         Except { selector: "*", value: "50%" },
         // A straight edge.
         Except { selector: "*", value: "0" },
+        // The mark of a call: 2 px in the app, and round in Lantern.
+        Except { selector: ".mark", value: "calc((2 + 8 * var(--plain)) * var(--u))" },
         // The phone is hardware: its body, its screen, and the light around it.
         Except { selector: ".phone", value: "calc(45*var(--u))" },
         Except { selector: ".phone .screen", value: "calc(38*var(--u))" },
@@ -25,7 +27,7 @@ priv fn exceptions() -> Vec<Except> {
 }
 
 /// The only true pills. In Pi Pocket they are pills too.
-priv fn pills() -> Vec<str> { [".is-wait .mo-pill", ".mo-switch"] }
+priv fn pills() -> Vec<str> { [".is-wait .mo-pill", ".mo-switch", ".crew-count"] }
 
 priv fn in_scale(selector: str, part: str) -> bool {
     for name in SCALE {

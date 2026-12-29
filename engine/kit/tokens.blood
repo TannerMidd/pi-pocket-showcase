@@ -168,6 +168,20 @@ pub struct Surface {
     pub here: u32
     /// The stop button.
     pub stop: u32
+    /// The time in a message, and the letters of the visitor's avatar.
+    pub time: u32
+    pub face_ink: u32
+    /// The quietest words on `bg`: the time of a run, for example.
+    pub faint: u32
+    /// A place in the navigation that is not chosen.
+    pub place: u32
+    /// The left side of a wide window: the places, the list of sessions, its search field and its tabs.
+    pub rail: u32
+    pub list: u32
+    pub find: u32
+    pub tabs: u32
+    /// The visitor's message in the side chat.
+    pub note: u32
 }
 
 pub fn Theme.surface(t: Theme) -> Surface {
@@ -177,30 +191,40 @@ pub fn Theme.surface(t: Theme) -> Surface {
             box: 0x23252a, box_edge: 0x33353b, row: 0x1f2125, row_line: 0x2a2c30, send: 0x2d3034,
             box_on: 0x2a2d32, box_edge_on: 0xa65848, row_on: 0x24272c, row_line_on: 0x2e3137, send_on: 0x32353a,
             chip: 0x2c2e34, mode: 0x2c2e34, here: 0x432c2a, stop: 0x3b2934,
+            time: 0xbfc4cc, face_ink: 0xffc6b9, faint: 0x888c94, place: 0x9fa3ab, rail: 0x111318,
+            list: 0x14161b, find: 0x202228, tabs: 0x060709, note: 0x382524,
         },
         .Lantern => Surface {
             mine: 0x211e1b, mine_edge: 0x211e1b, face: 0x44392a, queue: 0x292522, queue_edge: 0x3b3732,
             box: 0x292522, box_edge: 0x393631, row: 0x292522, row_line: 0x292522, send: 0x302c29,
             box_on: 0x292522, box_edge_on: 0x48443e, row_on: 0x292522, row_line_on: 0x292522, send_on: 0x302c29,
             chip: 0x292522, mode: 0x36312d, here: 0x393125, stop: 0x42322f,
+            time: 0xafa79b, face_ink: 0xd0a463, faint: 0x9f978c, place: 0xafa79b, rail: 0x211e1b,
+            list: 0x1b1816, find: 0x292522, tabs: 0x292522, note: 0x393025,
         },
         .Gruvbox => Surface {
             mine: 0x3f4643, mine_edge: 0x3f4643, face: 0x45504c, queue: 0x302f2e, queue_edge: 0x3b3835,
             box: 0x353431, box_edge: 0x4e4a41, row: 0x32312f, row_line: 0x3b3935, send: 0x3f3c37,
             box_on: 0x3c3935, box_edge_on: 0x65847b, row_on: 0x373532, row_line_on: 0x3f3c38, send_on: 0x433f3a,
             chip: 0x3d3a36, mode: 0x3d3a36, here: 0x2d3735, stop: 0x4e3a38,
+            time: 0xc2ae8c, face_ink: 0xb5bfa3, faint: 0x9c8d74, place: 0xae9d7e, rail: 0x0d0d0d,
+            list: 0x171717, find: 0x2e2d2b, tabs: 0x111111, note: 0x363e3d,
         },
         .Hackerman => Surface {
             mine: 0x1e332e, mine_edge: 0x1e332e, face: 0x223f34, queue: 0x141620, queue_edge: 0x22252f,
             box: 0x1a1d27, box_edge: 0x394049, row: 0x161922, row_line: 0x21262f, send: 0x252a33,
             box_on: 0x21252f, box_edge_on: 0x2c864d, row_on: 0x1c1f28, row_line_on: 0x272c34, send_on: 0x2a2f38,
             chip: 0x232831, mode: 0x232831, here: 0x11291f, stop: 0x133226,
+            time: 0xc6dde6, face_ink: 0xa2e9c1, faint: 0x96a8b1, place: 0xb3c8cf, rail: 0x020205,
+            list: 0x04050b, find: 0x151721, tabs: 0x030307, note: 0x112921,
         },
         .Latte => Surface {
             mine: 0xbdd1f7, mine_edge: 0xbdd1f7, face: 0xb6cbf7, queue: 0xe9ebf0, queue_edge: 0xdde0e6,
             box: 0xdce0e8, box_edge: 0xcdd1db, row: 0xe4e7ee, row_line: 0xd8dce4, send: 0xd8dae3,
             box_on: 0xdce0e8, box_edge_on: 0x587ff4, row_on: 0xe4e7ee, row_line_on: 0xd8dce4, send_on: 0xd8dae3,
             chip: 0xdee0e7, mode: 0xdee0e7, here: 0xadc5f0, stop: 0xe0c9d3,
+            time: 0x53566f, face_ink: 0x465078, faint: 0x676a81, place: 0x51546d, rail: 0xd6d8db,
+            list: 0xe1e3e7, find: 0xe6e7eb, tabs: 0xe3e5eb, note: 0xcbd6f6,
         },
     }
 }
@@ -321,8 +345,16 @@ pub fn Theme.vars(t: Theme) -> str {
     push_var(mut out, "mode", f.mode)
     push_var(mut out, "here", f.here)
     push_var(mut out, "stop", f.stop)
+    push_var(mut out, "time", f.time)
+    push_var(mut out, "face-ink", f.face_ink)
+    push_var(mut out, "faint", f.faint)
+    push_var(mut out, "place", f.place)
+    push_var(mut out, "rail", f.rail)
+    push_var(mut out, "list", f.list)
+    push_var(mut out, "find", f.find)
+    push_var(mut out, "tabs", f.tabs)
+    push_var(mut out, "note", f.note)
     // Tints that a flat hex cannot give on more than one plane.
-    push_var(mut out, "faint", mix(p.muted, p.bg, 0.12))
     push_var(mut out, "soft", p.soft())
     push_var(mut out, "add", mix(p.well, p.ok, 0.14))
     push_var(mut out, "del", mix(p.well, p.err, 0.14))
@@ -331,11 +363,11 @@ pub fn Theme.vars(t: Theme) -> str {
     out.push_str(if t == .Lantern { LANTERN_LOOK } else { LOOK })
     // The app gives the avatar in a message as much of the person's color as the words on it can bear.
     out.push_str(match t {
-        .Pocket => "--tint:22%;--tint-ink:41%;",
-        .Lantern => "--tint:20%;--tint-ink:100%;",
-        .Gruvbox => "--tint:8%;--tint-ink:40%;",
-        .Hackerman => "--tint:8%;--tint-ink:40%;",
-        .Latte => "--tint:4%;--tint-ink:15%;",
+        .Pocket => "--tint:22%;--tint-ink:41%;--av:20%;--av-ink:100%;",
+        .Lantern => "--tint:20%;--tint-ink:100%;--av:20%;--av-ink:100%;",
+        .Gruvbox => "--tint:8%;--tint-ink:25%;--av:14%;--av-ink:80%;",
+        .Hackerman => "--tint:8%;--tint-ink:40%;--av:20%;--av-ink:100%;",
+        .Latte => "--tint:4%;--tint-ink:15%;--av:6%;--av-ink:25%;--pick:13%;--plan:#dadee6;",
     })
     std.text.from_utf8_lossy(out.view_of())
 }
