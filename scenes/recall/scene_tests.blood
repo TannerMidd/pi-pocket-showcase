@@ -30,14 +30,26 @@ test "the whole story: compact, lose, search, fall, answer" {
     assert press(mut s, .Compact, mut cmds)
     assert !press(mut s, .Compact, mut cmds)
     play(mut s, mut cmds, 6000)
-    assert reply(s).contains("That detail fell out")
+    assert reply(s) == ""
+    assert html(s).contains("That detail fell out.")
+    assert !html(s).contains("search history")
     assert press(mut s, .Try(0), mut cmds)
-    assert html(s).contains("e#117")
+    assert html(s).contains("e#117 · user")
+    // What the visitor does is a call of Pi in the conversation.
+    assert html(s).contains("Used transcript_search<")
+    assert html(s).contains("hits ")
     assert press(mut s, .Fall(117), mut cmds)
+    assert html(s).contains("Used transcript_search, used transcript_read")
+    assert s.dig.read() == [117u32]
     assert !reply(s).starts_with("No.")
     play(mut s, mut cmds, 6000)
     assert reply(s).starts_with("No. $$55 less $$10")
     assert reply(s).contains("$$45")
+    // Pi read 1 more entry. The answer stays.
+    assert press(mut s, .Fall(58), mut cmds)
+    assert s.dig.read() == [117u32, 58]
+    play(mut s, mut cmds, 6000)
+    assert reply(s).starts_with("No. $$55 less $$10")
     assert press(mut s, .Again, mut cmds)
     assert s.dig.phase == .Whole
 }
@@ -45,18 +57,20 @@ test "the whole story: compact, lose, search, fall, answer" {
 test "the newest exchange stays in view under the summary" {
     let cmds = web.Cmds.new<Msg>()
     let s = seen(mut cmds)
-    assert !html(s).contains("recall-kept")
-    let _ = press(mut s, .Compact, mut cmds)
-    // From the first moment of the compaction to its end.
-    for _ in 0..2 {
+    assert html(s).contains("Every word is still here.")
+    assert html(s).contains("93%")
+    // Before the compaction, from its first moment, and at its end.
+    for i in 0..3 {
         let h = html(s)
-        let top = h[h.find("recall-kept") ?? h.len()..h.find("recall-pit") ?? h.len()]
+        let top = h[h.find("recall-cols") ?? h.len()..h.find("recall-pit") ?? h.len()]
         assert top.contains("Show the discount on its own line in the cart.")
         assert top.contains("Done. The discount has its own line above the total.")
         assert !top.contains("Coupon codes now work in lower case too.")
-        play(mut s, mut cmds, 6000)
+        assert top.contains("Context compacted") == (s.dig.phase == .Packed)
+        if i == 0 { assert press(mut s, .Compact, mut cmds) } else { play(mut s, mut cmds, 6000) }
     }
     assert s.dig.phase == .Packed
+    assert !html(s).contains("93%")
 }
 
 test "a search without a match says so and offers words that match" {

@@ -183,3 +183,36 @@ test "progress only grows while a session works" {
     }
     assert t.all[4].progress() == 1.0
 }
+
+test "the conversation has the lead's message, each call that ran, and the final answer" {
+    let t = Team.new()
+    let _ = t.start(0)
+    let _ = t.step(1000.0)
+    let _ = t.send(0, job(0).hint)
+    let _ = finish(mut t, true)
+    let log = t.all[0].log.clone()
+    assert log[0].who == .Lead
+    assert log[1].who == .Call && log[1].tool == "read" && log[1].text == "src/checkout.js"
+    // The message goes in after the call that ran, and it leads to a call of its own.
+    assert log[2].who == .You
+    assert log[3].text == "test/checkout.test.js"
+    assert log.len() == 7
+    assert log[6].who == .Pi
+    assert log[6].text == t.report(0)
+}
+
+test "a denied command ends as a denied call, and an allowed one runs once" {
+    for allow in [true, false] {
+        let t = Team.new()
+        let _ = t.start(2)
+        let _ = finish(mut t, allow)
+        let n: u64 = 0
+        for l in t.all[2].log {
+            if l.text != COMMAND { continue }
+            n += 1
+            assert l.who == .Call
+            assert l.verdict == (if allow { Verdict.Allowed } else { Verdict.Denied })
+        }
+        assert n == 1
+    }
+}

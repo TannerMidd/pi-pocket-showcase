@@ -89,7 +89,13 @@ priv fn leaf(s: State, i: u64, mut v: web.View<Msg>) {
             v.id("swarm-node-$i")
             v.class("swarm-node")
             v.aria_hidden()
-            if w.phase == .Reported { kit.icon(mut v, .Check) }
+            // The marks that the app gives a session.
+            match w.phase {
+                .Working => v.span { v => v.class("state is-live") },
+                .Waiting => v.span { v => v.class("state is-waiting") },
+                .Reported => kit.icon(mut v, .Check),
+                .Planned => {}
+            }
         }
         v.button { v =>
             v.id("swarm-leaf-$i")
@@ -106,7 +112,13 @@ priv fn leaf(s: State, i: u64, mut v: web.View<Msg>) {
                 v.text(now(s, i))
             }
         }
-        if w.phase == .Waiting { ask(n, mut v) }
+        if w.phase == .Waiting && !open {
+            v.div { v =>
+                v.key("ask")
+                v.class("dev swarm-ask")
+                ask(n, mut v)
+            }
+        }
         if open { room(s, i, mut v) }
     }
 }
@@ -122,65 +134,65 @@ pub fn now(s: State, i: u64) -> str {
     }
 }
 
-/// A call that waits for approval is allowed or denied in its row.
+/// The question of the guard, as the app shows it.
 priv fn ask(n: u32, mut v: web.View<Msg>) {
-    v.div { v =>
-        v.key("ask")
-        v.class("swarm-ask")
-        v.code { v =>
-            // A line can break between the words only, so that "-name" stays whole.
-            let words = COMMAND.split(" ")
-            for i in 0..words.len() {
-                if i > 0 { v.text(" ") }
-                v.span { v => v.text(words[i]) }
-            }
-        }
+    kit.approval(mut v, kit.Ask { title: "Lancet Guard asks before this bash call", reason: REASON, subject: COMMAND }) { v =>
         v.button { v =>
             v.type_attr("button")
-            v.class("swarm-allow")
-            v.on_click(.Allow(n))
-            v.text("Allow")
-        }
-        v.button { v =>
-            v.type_attr("button")
-            v.class("swarm-deny")
+            v.class("ask-no")
             v.on_click(.Deny(n))
             v.text("Deny")
+        }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("ask-yes")
+            v.on_click(.Allow(n))
+            v.text("Allow")
         }
     }
 }
 
-/// The open session: where it works, what was said, and a message box.
+/// The open session: its worktree, its conversation, and a message box.
 priv fn room(s: State, i: u64, mut v: web.View<Msg>) {
     let j = job(i)
     let w = s.team.all[i]
+    let title = j.title.clone()
+    let busy = w.is_open()
     v.div { v =>
         v.key("room")
-        v.class("swarm-room dev")
+        v.class("swarm-room")
         v.p { v =>
             v.class("swarm-branch")
             kit.icon(mut v, .Branch)
             v.code { v => v.text(j.branch) }
         }
-        v.ol { v =>
-            v.class("swarm-log")
-            for k in 0..w.log.len() { said(w.log[k], k, mut v) }
-            if w.phase == .Working {
-                v.li { v =>
-                    v.key("now")
-                    v.class("swarm-line")
-                    v.span { v => v.class("mark mark-run"); v.aria_hidden() }
-                    v.span { v => v.text(w.now()) }
+        kit.desktop(mut v, "The session $title", "is-fit swarm-win") { v =>
+            kit.chat_bar(mut v, kit.ChatHead {
+                name: j.title.clone(), folder: j.branch.replace("pocket/", ""),
+                state: match w.phase { .Working => .Working, .Waiting => .Asking, _ => .Quiet },
+            })
+            kit.chat(mut v) { v => turns(w, i, mut v) }
+            v.div { v =>
+                v.class("dock")
+                for k in 0..w.inbox.len() {
+                    v.div { v =>
+                        v.key("in$k")
+                        kit.queued(mut v, .Steer, "You", w.inbox[k])
+                    }
+                }
+                v.div { v =>
+                    v.key("box")
+                    kit.composer(
+                        mut v,
+                        kit.ComposerText {
+                            label: "Message to $title", draft: s.draft.clone(), placeholder: kit.SendMode.Steer.placeholder(busy), busy,
+                        },
+                        .Typed,
+                        .Sent,
+                    )
                 }
             }
-            for k in 0..w.inbox.len() {
-                v.li { v =>
-                    v.key("in$k")
-                    v.class("swarm-line swarm-queued")
-                    v.strong { v => v.text("You") }
-                    v.span { v => v.text("${w.inbox[k]} (goes in at the next pause)") }
-                }
-            }
+            kit.status_line(mut v, kit.Status { guard: true, up: s.tree.up })
         }
         let used = false
         for l in w.log { if l.text == j.hint { used = true } }
@@ -189,35 +201,121 @@ priv fn room(s: State, i: u64, mut v: web.View<Msg>) {
             v.button { v =>
                 v.key("hint")
                 v.type_attr("button")
-                v.class("chip")
+                v.class("swarm-hint")
                 v.on_click(.Hint)
-                v.text(j.hint)
+                v.span { v => v.text("Send") }
+                v.strong { v => v.text(j.hint) }
             }
         }
-        let title = j.title.clone()
-        kit.composer(
-            mut v,
-            kit.ComposerText { label: "Message to $title", draft: s.draft.clone(), placeholder: "Steer this session…" },
-            .Typed,
-            .Sent,
-        )
     }
 }
 
-priv fn said(l: Line, k: u64, mut v: web.View<Msg>) {
-    v.li { v =>
-        v.key("l$k")
-        v.class("swarm-line")
-        match l.who {
-            .Pi => v.span { v =>
-                v.class("mark mark-ok")
-                v.aria_hidden()
-                kit.icon(mut v, .Check)
-            },
-            .Lead => v.strong { v => v.text("Lead") },
-            .You => v.strong { v => v.text("You") },
+priv fn turns(w: Session, i: u64, mut v: web.View<Msg>) {
+    let n = w.log.len()
+    let k: u64 = 0
+    let live = w.phase == .Working && w.step < w.steps.len() && !w.steps[w.step].tool.is_empty()
+    while k < n {
+        let from = k
+        k += 1
+        if w.log[from].who != .Call {
+            v.div { v =>
+                v.key("l$from")
+                v.class("swarm-turn")
+                match w.log[from].who {
+                    .Lead => letter(w.log[from].text, mut v),
+                    .You => kit.message(mut v, kit.Message { who: "You", initials: "YO", text: w.log[from].text.clone() }),
+                    _ => kit.pi_says(mut v, w.log[from].text, false),
+                }
+            }
+            continue
         }
-        v.span { v => v.text(l.text.replace("`", "")) }
+        // The app shows the calls between two texts as one group.
+        while k < n && w.log[k].who == .Call { k += 1 }
+        calls(w, from, k, live && k == n, mut v)
+    }
+    if live && (n == 0 || w.log[n - 1].who != .Call) { calls(w, n, n, true, mut v) }
+    if w.phase == .Waiting {
+        v.div { v =>
+            v.key("ask")
+            v.class("swarm-turn")
+            ask(i.to_u32(), mut v)
+        }
+    }
+    v.div { v =>
+        v.key("now")
+        v.class("swarm-turn")
+        match w.phase {
+            .Waiting => kit.live_line(mut v, "Waiting for your approval", kit.took(w.asked), true),
+            .Working => kit.live_line(mut v, if live { "Working" } else { "Thinking" }, kit.took(w.ran), false),
+            _ => kit.answer_tools(mut v),
+        }
+    }
+}
+
+/// The calls from `from` up to `to` as one group, and the one that runs now.
+priv fn calls(w: Session, from: u64, to: u64, live: bool, mut v: web.View<Msg>) {
+    let tools: Vec<str> = []
+    let seen: Vec<str> = []
+    let time: f32 = 0.0
+    let all: Vec<Line> = w.log[from..to].to_vec()
+    if live {
+        let now = w.steps[w.step]
+        all.push(Line { who: .Call, text: now.arg.clone(), tool: now.tool.clone(), ms: w.at })
+    }
+    for l in all {
+        time += l.ms
+        // The app counts files, not calls: 2 edits of one file are 1 file.
+        let what = "${l.tool} ${l.text}"
+        if l.tool != "bash" && seen.contains(what) { continue }
+        tools.push(l.tool.clone())
+        seen.push(move what)
+    }
+    v.div { v =>
+        v.key("l$from")
+        v.class("swarm-turn")
+        kit.activity(mut v, kit.Activity { summary: kit.did(tools), time: kit.took(time), live, many: all.len() > 1 }) { v =>
+            for k in 0..all.len() {
+                let mark: kit.StepMark = if live && k + 1 == all.len() { .Running } else if all[k].verdict == .Denied { .Failed } else { .Done }
+                kit.step(mut v, mark, all[k].tool, all[k].text, all[k].result)
+                if all[k].verdict != .Unasked { kit.decided(mut v, all[k].verdict == .Allowed, "You") }
+            }
+        }
+    }
+}
+
+/// The message of another session's agent, as the app shows it. The engine has no part for it.
+priv fn letter(text: str, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("turn swarm-letter")
+        v.div { v =>
+            v.class("swarm-letter-head")
+            v.span { v =>
+                v.class("swarm-letter-mark")
+                kit.icon(mut v, .Branch)
+            }
+            v.p { v =>
+                v.span { v =>
+                    v.el("b") { v => v.text("Message") }
+                    v.span { v => v.text("· Linked session") }
+                    v.span { v => v.text("· ${kit.CLOCK}") }
+                }
+                v.strong { v => v.text(LEAD) }
+            }
+            v.span { v =>
+                v.class("swarm-letter-open")
+                v.aria_hidden()
+                v.text("Open →")
+            }
+        }
+        v.p { v =>
+            v.class("swarm-letter-body")
+            v.text(text)
+        }
+        v.p { v =>
+            v.class("swarm-letter-foot")
+            v.aria_hidden()
+            v.text("Show raw")
+        }
     }
 }
 

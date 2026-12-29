@@ -9,6 +9,8 @@ pub const JOBS: u64 = 7
 
 /// The job of the lead.
 pub const GOAL: str = "Get the shop ready for Friday’s sale."
+/// The title of the lead's session.
+pub const LEAD: str = "Friday’s sale"
 
 /// A piece of work that the lead can hand to a linked session.
 pub struct Job {
@@ -18,8 +20,9 @@ pub struct Job {
     pub brief: str
     pub steps: Vec<Step>
     pub report: str
-    /// A message that fits this job, and what it adds to the report.
+    /// A message that fits this job, the call that it leads to, and what it adds to the report.
     pub hint: str
+    pub hint_step: Step
     pub hint_done: str
 }
 
@@ -30,18 +33,27 @@ pub enum Need {
     Approval
 }
 
+/// A piece of a run: what the session says it does, and the call that Pi makes for it. No tool: Pi only thinks.
 @derive(Eq, Show)
 pub struct Step {
     pub text: str
     pub ms: f32
-    pub need: Need
+    pub need: Need = .Nothing
+    pub tool: str = ""
+    pub arg: str = ""
+    pub result: str = ""
+    /// What Pi says after a step without a tool.
+    pub say: str = ""
 }
 
-priv fn step(text: str, ms: f32) -> Step { Step { text: text.clone(), ms, need: .Nothing } }
+priv fn call(text: str, ms: f32, tool: str, arg: str, result: str) -> Step {
+    Step { text: text.clone(), ms, tool: tool.clone(), arg: arg.clone(), result: result.clone() }
+}
 
 /// The command that waits for a person in the photo job. `specpi-lancet-guard` 0.7.0 answers "ask" for exactly this text
 /// (score 0.98). A small change can turn that into "allow", so do not edit it.
 pub const COMMAND: str = "find photos/originals -name '*.jpg' -delete"
+pub const REASON: str = "LANCET is unsure about this command (score 0.98)"
 
 pub fn job(i: u64) -> Job {
     match i {
@@ -49,63 +61,98 @@ pub fn job(i: u64) -> Job {
             title: "Keyboard checkout",
             branch: "pocket/keyboard-checkout-1f6a02",
             brief: "Make the checkout work from the keyboard.",
-            steps: [step("Reads the checkout form", 3400.0), step("Sets focus order and labels", 5200.0), step("Runs the checkout tests", 4600.0)],
+            steps: [
+                call("Reads the checkout form", 3400.0, "read", "src/checkout.js", "62 lines"),
+                call("Sets focus order and labels", 5200.0, "edit", "src/checkout.js", "+11 -4"),
+                call("Runs the checkout tests", 4600.0, "bash", "node --test", "5 passed"),
+            ],
             report: "The checkout works from the keyboard. The tests pass.",
             hint: "Test the coupon field too",
+            hint_step: call("Takes your message", 3200.0, "edit", "test/checkout.test.js", "+8"),
             hint_done: "The coupon field is tested too.",
         },
         1 => Job {
             title: "Order confirmation email",
             branch: "pocket/order-confirmation-email-83d1c7",
             brief: "Rewrite the confirmation email.",
-            steps: [step("Reads the email template", 2800.0), step("Writes the new email", 6400.0), step("Renders sample orders", 6800.0)],
+            steps: [
+                call("Reads the email template", 2800.0, "read", "src/email.js", "48 lines"),
+                call("Writes the new email", 6400.0, "edit", "src/email.js", "+22 -9"),
+                call("Renders sample orders", 6800.0, "bash", "node scripts/sample-orders.js", "3 orders"),
+            ],
             report: "The new email shows items, shipping and total.",
             hint: "Send it as plain text too",
+            hint_step: call("Takes your message", 3200.0, "write", "src/email-text.js", "+14"),
             hint_done: "A plain text version goes with it.",
         },
         2 => Job {
             title: "Smaller product photos",
             branch: "pocket/smaller-product-photos-5be940",
             brief: "Make the product photos load fast.",
-            steps: [step("Makes smaller copies", 3600.0), Step { text: "Deletes the original .jpg files", ms: 2200.0, need: .Approval }, step("Checks each product page", 5000.0)],
+            steps: [
+                call("Makes smaller copies", 3600.0, "bash", "node scripts/shrink-photos.js", "24 photos"),
+                Step { text: "Deletes the original .jpg files", ms: 2200.0, need: .Approval, tool: "bash", arg: COMMAND },
+                call("Checks each product page", 5000.0, "bash", "node scripts/check-pages.js", "24 pages"),
+            ],
             report: "The product pages load the small photos.",
             hint: "Write alt text for each photo",
+            hint_step: call("Takes your message", 3200.0, "edit", "src/products.js", "+24 -24"),
             hint_done: "Each photo has alt text.",
         },
         3 => Job {
             title: "Paginate order history",
             branch: "pocket/paginate-order-history-c20f3e",
             brief: "Split the order history into pages.",
-            steps: [step("Reads the orders query", 3000.0), step("Adds pages", 4200.0), step("Tests the last page", 3400.0)],
+            steps: [
+                call("Reads the orders query", 3000.0, "read", "src/orders.js", "57 lines"),
+                call("Adds pages", 4200.0, "edit", "src/orders.js", "+13 -5"),
+                call("Tests the last page", 3400.0, "bash", "node --test", "4 passed"),
+            ],
             report: "The order history has pages. The last one works.",
             hint: "Put 50 orders on a page",
+            hint_step: call("Takes your message", 3200.0, "edit", "src/orders.js", "+1 -1"),
             hint_done: "Each page has 50 orders.",
         },
         4 => Job {
             title: "Retry failed webhooks",
             branch: "pocket/retry-failed-webhooks-a97d15",
             brief: "Try failed webhooks again.",
-            steps: [step("Finds where a call fails", 4400.0), step("Adds a retry that waits", 6600.0), step("Tests a dead server", 7000.0)],
+            steps: [
+                call("Finds where a call fails", 4400.0, "read", "src/webhooks.js", "39 lines"),
+                call("Adds a retry that waits", 6600.0, "edit", "src/webhooks.js", "+19 -3"),
+                call("Tests a dead server", 7000.0, "bash", "node --test", "6 passed"),
+            ],
             report: "A failed webhook tries again and waits longer each time.",
             hint: "Stop after 5 tries",
+            hint_step: call("Takes your message", 3200.0, "edit", "src/webhooks.js", "+2 -1"),
             hint_done: "It stops after 5 tries.",
         },
         5 => Job {
             title: "Coupon field in the cart",
             branch: "pocket/coupon-field-in-the-cart-e64b08",
             brief: "Let people type a coupon in the cart.",
-            steps: [step("Reads the cart", 2600.0), step("Adds the coupon field", 5000.0), step("Tests an expired coupon", 4400.0)],
+            steps: [
+                call("Reads the cart", 2600.0, "read", "src/cart.js", "41 lines"),
+                call("Adds the coupon field", 5000.0, "edit", "src/cart.js", "+17 -2"),
+                call("Tests an expired coupon", 4400.0, "bash", "node --test", "7 passed"),
+            ],
             report: "The cart takes a coupon and refuses an expired one.",
             hint: "Show the discount on its own line",
+            hint_step: call("Takes your message", 3200.0, "edit", "src/cart.js", "+5 -1"),
             hint_done: "The discount has its own line.",
         },
         _ => Job {
             title: "Sale banner",
             branch: "pocket/sale-banner-0d72fa",
             brief: "Put a sale banner on the home page.",
-            steps: [step("Reads the home page", 2400.0), step("Builds the banner", 3600.0), step("Checks it on a phone", 3000.0)],
+            steps: [
+                call("Reads the home page", 2400.0, "read", "src/home.js", "33 lines"),
+                call("Builds the banner", 3600.0, "write", "src/banner.js", "+26"),
+                call("Tests the home page", 3000.0, "bash", "node --test", "3 passed"),
+            ],
             report: "The banner is up on the home page.",
             hint: "Make it coral",
+            hint_step: call("Takes your message", 3200.0, "edit", "src/banner.js", "+1 -1"),
             hint_done: "It is coral.",
         },
     }
@@ -126,14 +173,29 @@ pub enum Phase {
 pub enum Who {
     Lead
     You
+    /// Pi's words.
     Pi
+    /// A call that ended.
+    Call
 }
 
-/// One line of a session's conversation.
+/// What a person said about a call.
+@derive(Copy, Eq, Show)
+pub enum Verdict {
+    Unasked
+    Allowed
+    Denied
+}
+
+/// One turn of a session's conversation. For a call, `text` is its argument.
 @derive(Eq, Show)
 pub struct Line {
     pub who: Who
     pub text: str
+    pub tool: str = ""
+    pub result: str = ""
+    pub ms: f32 = 0.0
+    pub verdict: Verdict = .Unasked
 }
 
 pub struct Session {
@@ -143,6 +205,9 @@ pub struct Session {
     pub step: u64
     /// Milliseconds into it.
     pub at: f32
+    /// How long the run goes on, and how long its question waits.
+    pub ran: f32
+    pub asked: f32
     /// Messages that wait for the next pause.
     pub inbox: Vec<str>
     pub log: Vec<Line>
@@ -157,7 +222,7 @@ pub struct Session {
 
 pub fn Session.new() -> Session {
     Session {
-        phase: .Planned, steps: [], step: 0, at: 0.0, inbox: [], log: [], extra: "", reports: 0, home: false,
+        phase: .Planned, steps: [], step: 0, at: 0.0, ran: 0.0, asked: 0.0, inbox: [], log: [], extra: "", reports: 0, home: false,
         accepted: false,
     }
 }
@@ -266,6 +331,7 @@ pub fn Team.send(mut t: Team, i: u64, text: str) -> bool {
         t.all[i].steps.clear()
         t.all[i].step = 0
         t.all[i].at = 0.0
+        t.all[i].ran = 0.0
         t.all[i].home = false
         t.all[i].accepted = false
         t.all[i].extra = ""
@@ -296,7 +362,8 @@ priv fn Team.take_inbox(mut t: Team, i: u64) {
         t.all[i].extra = if had.is_empty() { add.clone() } else { "$had $add" }
     }
     let at = t.all[i].step
-    t.all[i].steps.insert(at, step("Takes your message", 3200.0)) ?? return
+    let next = if known { j.hint_step.clone() } else { Step { text: "Takes your message", ms: 3200.0 } }
+    t.all[i].steps.insert(at, move next) ?? return
 }
 
 /// The person allows or denies the call that waits.
@@ -304,9 +371,13 @@ pub fn Team.answer(mut t: Team, i: u64, allow: bool) -> bool {
     if i >= t.all.len() || t.all[i].phase != .Waiting { return false }
     let k = t.all[i].step
     t.all[i].phase = .Working
+    t.all[i].asked = 0.0
     let add = if allow { "The original .jpg files are gone." } else { "The original files are still there." }
-    if !allow { t.all[i].steps[k].text = "Keeps the originals" }
-    t.all[i].log.push(Line { who: .You, text: if allow { "Allowed the delete." } else { "Denied the delete." } })
+    if !allow {
+        // The call ends here, and Pi takes another way.
+        t.all[i].log.push(Line { who: .Call, text: COMMAND.clone(), tool: "bash", result: "denied", verdict: .Denied })
+        t.all[i].steps[k] = Step { text: "Keeps the originals", ms: 2200.0, say: "I’ll leave the original files where they are." }
+    }
     let had = t.all[i].extra.clone()
     t.all[i].extra = if had.is_empty() { add.clone() } else { "$had $add" }
     true
@@ -358,23 +429,32 @@ pub fn Team.step(mut t: Team, ms: f32) -> Vec<Happened> {
     let out: Vec<Happened> = []
     if t.take_next(ms) is .Some(i) { out.push(.Accepted(i)) }
     for i in 0..t.all.len() {
+        if t.all[i].phase == .Waiting { t.all[i].asked += ms }
         if t.all[i].phase != .Working { continue }
         let n = i.to_u32()
         t.all[i].at += ms
+        t.all[i].ran += ms
         let k = t.all[i].step
         if k < t.all[i].steps.len() && t.all[i].at < t.all[i].steps[k].ms { continue }
         // A pause: the step ended.
         t.all[i].at = 0.0
         t.all[i].step = k + 1
         if k < t.all[i].steps.len() {
-            let done = t.all[i].steps[k].text.clone()
-            t.all[i].log.push(Line { who: .Pi, text: move done })
+            let done = t.all[i].steps[k].clone()
+            if !done.tool.is_empty() {
+                let verdict: Verdict = if done.need == .Approval { .Allowed } else { .Unasked }
+                t.all[i].log.push(Line { who: .Call, text: done.arg, tool: done.tool, result: done.result, ms: done.ms, verdict })
+            } else if !done.say.is_empty() {
+                t.all[i].log.push(Line { who: .Pi, text: done.say })
+            }
         }
         t.take_inbox(i)
         let next = t.all[i].step
         if next >= t.all[i].steps.len() {
             t.all[i].phase = .Reported
             t.all[i].reports += 1
+            let last = t.report(i)
+            t.all[i].log.push(Line { who: .Pi, text: move last })
             t.rest = 0.0
             out.push(.Reported(n))
         } else if t.all[i].steps[next].need == .Approval {

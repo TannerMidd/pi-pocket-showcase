@@ -64,7 +64,8 @@ test "a steer waits, lands, and comes back in the report" {
     assert !press(mut s, .Hint, mut cmds)
     let _ = press(mut s, .Leaf(6), mut cmds)
     assert press(mut s, .Hint, mut cmds)
-    assert html(s).contains("next pause")
+    // It waits over the message box, as in the app.
+    assert html(s).contains("queued")
     let _ = on(mut s, .Typed, web.Event { kind: 2, value: "Thanks" }, mut cmds)
     assert press(mut s, .Sent, mut cmds)
     assert !press(mut s, .Sent, mut cmds)
