@@ -118,13 +118,19 @@ priv fn slice(s: State, i: u64, mut v: web.View<Msg>) {
         v.div { v =>
             v.class("th-body")
             v.aria_hidden()
+            // The parts of the app in it are a picture here: the button over them takes the press.
+            v.attr("inert", "")
             v.div { v =>
                 v.class("dev th-dev")
                 v.div { v =>
                     v.class(if layout == .Lantern { "screen th-app is-lantern" } else { "screen th-app" })
-                    side(mut v)
-                    talk(s, layout, mut v)
-                    changes(mut v)
+                    v.div { v =>
+                        v.class("th-win")
+                        kit.rail(mut v, ME)
+                        kit.session_list(mut v, rows())
+                        talk(s, mut v)
+                        changes(mut v)
+                    }
                 }
             }
             v.div { v => v.class("th-chin") }
@@ -138,99 +144,66 @@ priv fn slice(s: State, i: u64, mut v: web.View<Msg>) {
     }
 }
 
-priv fn side(mut v: web.View<Msg>) {
-    v.div { v =>
-        v.class("th-side")
-        v.p { v =>
-            v.class("th-side-title")
-            v.text("Sessions")
-        }
-        row("Free shipping", true, mut v)
-        row("Order confirmation email", false, mut v)
-        row("Optimize product photos", false, mut v)
-        row("Keyboard checkout", false, mut v)
-        row("Paginate order history", false, mut v)
-        row("Retry failed webhooks", false, mut v)
-        row("Refund rounding", false, mut v)
-        row("Search synonyms", false, mut v)
-    }
+/// The visitor in the demo.
+priv const ME: str = "YO"
+
+priv fn rows() -> Vec<kit.SessionRow> {
+    [
+        kit.SessionRow { name: "Free shipping", when: "now", here: true, state: .Working },
+        kit.SessionRow { name: "Old orders", state: .Asking },
+        kit.SessionRow { name: "Order confirmation email", when: "4m", who: "MI" },
+        kit.SessionRow { name: "Optimize product photos", state: .Working },
+        kit.SessionRow { name: "Keyboard checkout", when: "1h" },
+        kit.SessionRow { name: "Paginate order history", when: "2h" },
+        kit.SessionRow { name: "Retry failed webhooks", when: "3h", who: "MI" },
+        kit.SessionRow { name: "Search synonyms", when: "5h" },
+    ]
 }
 
-priv fn row(name: str, here: bool, mut v: web.View<Msg>) {
-    v.p { v =>
-        v.class(if here { "th-row is-here" } else { "th-row" })
-        v.span { v => v.class("th-sq") }
-        v.span { v => v.text(name) }
-        if here { v.span { v => v.class("dot") } }
-    }
-}
-
-/// The conversation. The layout decides how the turns look, as a theme does in the product.
-priv fn talk(s: State, layout: kit.Theme, mut v: web.View<Msg>) {
-    let done = s.work.done
+/// The conversation. The variables of the layout decide how the turns look, as a theme does in the product.
+priv fn talk(s: State, mut v: web.View<Msg>) {
     let clock = s.work.clock()
     v.div { v =>
         v.class("th-talk")
-        kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", added: 1, removed: 1, mate: "MI" })
-        v.div { v =>
-            v.class("th-turns")
-            if layout == .Lantern {
-                v.div { v =>
-                    v.key("l-ask")
-                    v.class("th-ask")
-                    v.strong { v => v.text("You") }
-                    v.p { v => v.text(ASK) }
-                }
-                kit.pi_says(mut v, FOUND, false)
-                v.p { v =>
-                    v.key("l-quiet")
-                    v.class("th-quiet")
-                    let n = done + 1
-                    v.text("Read 1 file, edited 1 file, ran $n commands")
-                }
-                kit.pi_says(mut v, NOW, false)
-            } else {
-                kit.person(mut v, "You", "Y", true, ASK)
+        kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", state: .Working, added: count('+'), removed: count('-'), mate: "MI" })
+        kit.chat(mut v) { v =>
+            kit.message(mut v, kit.Message { who: "You", initials: ME, text: ASK })
+            kit.activity(mut v, kit.Activity { summary: kit.did(["read"]), time: "0s", open: false }) { v =>
                 kit.step(mut v, .Done, "read", "src/shipping.js", "3 lines")
-                kit.pi_says(mut v, FOUND, false)
+            }
+            kit.pi_says(mut v, FOUND, false)
+            let tools: Vec<str> = ["edit", "bash", "bash"]
+            kit.activity(mut v, kit.Activity { summary: kit.did(tools), time: clock.clone(), live: true, many: true }) { v =>
                 kit.step(mut v, .Done, "edit", "src/shipping.js", "+1 -1")
-                let from = if done > 2 { done - 2 } else { 0 }
-                for i in from..done { v.div { v => v.key("t$i"); kit.step(mut v, .Done, "bash", "node --test ${file(i)}", "passed") } }
-                v.div { v =>
-                    v.key("t$done")
-                    kit.step(mut v, .Running, "bash", "node --test ${file(done)}", "")
-                }
+                kit.step(mut v, .Done, "bash", "node --test", "3 passed · 0.1s")
+                kit.step(mut v, .Running, "bash", "npm run test:browser", "")
             }
-            v.div { v =>
-                v.key("work")
-                kit.working(mut v, "Pi is working · $clock")
-            }
+            kit.live_line(mut v, "Working", clock.clone(), false)
         }
-        v.p { v =>
-            v.class("th-box")
-            v.span { v => v.text("Ask Pi anything…") }
-            v.span { v =>
-                v.class("th-send")
-                kit.icon(mut v, .ArrowUp)
-            }
+        v.div { v =>
+            v.class("dock")
+            // Only a picture of the box: the body of a slice is inert.
+            let on = kit.ModeMsgs<Msg> { steer: .Up, queue: .Up, interrupt: .Up, menu: .Up }
+            let box = kit.ComposerText { label: "Message", draft: "", placeholder: kit.SendMode.Steer.placeholder(true), busy: true }
+            kit.composer_modes(mut v, box, .Up, .Up, on)
         }
+        kit.status_line(mut v, kit.Status { here: 2 })
     }
 }
 
 priv const ASK: str = "Free shipping skips orders of exactly $$50. Fix it and run the tests."
 priv const FOUND: str = "The cart excludes the cutoff. I’ll change `>` to `>=`."
-priv const NOW: str = "The rule is fixed. I’ll run each test file on its own now."
 
 /// The 3 files of the review. The counts above them come from these lines, as in the product.
-pub fn diffs() -> Vec<(str, Vec<kit.DiffLine>)> {
+pub fn diffs() -> Vec<Changed> {
     [
-        ("src/shipping.js", [
+        Changed { dir: "src/", name: "shipping.js", lines: [
             kit.DiffLine { kind: ' ', text: "export function shipsFree(cents) {" },
             kit.DiffLine { kind: '-', text: "  return cents > 5000;" },
             kit.DiffLine { kind: '+', text: "  return cents >= 5000;" },
             kit.DiffLine { kind: ' ', text: "}" },
-        ]),
-        ("test/shipping.test.js", [
+        ] },
+        Changed { dir: "test/", name: "shipping.test.js", lines: [
             kit.DiffLine { kind: ' ', text: "test('over the cutoff', () => {" },
             kit.DiffLine { kind: '-', text: "  ok(shipsFree(6000));" },
             kit.DiffLine { kind: '+', text: "  ok(shipsFree(5001));" },
@@ -238,36 +211,78 @@ pub fn diffs() -> Vec<(str, Vec<kit.DiffLine>)> {
             kit.DiffLine { kind: '+', text: "test('at the cutoff', () => {" },
             kit.DiffLine { kind: '+', text: "  ok(shipsFree(5000));" },
             kit.DiffLine { kind: '+', text: "});" },
-        ]),
-        ("README.md", [
+        ] },
+        Changed { dir: "", name: "README.md", lines: [
             kit.DiffLine { kind: '-', text: "Free shipping over $$50." },
             kit.DiffLine { kind: '+', text: "Free shipping from $$50." },
-        ]),
+        ] },
     ]
+}
+
+/// A file with changes in the review.
+pub struct Changed {
+    pub dir: str
+    pub name: str
+    pub lines: Vec<kit.DiffLine>
+}
+
+priv fn lines_of(f: Changed, kind: u8) -> u32 {
+    let n: u32 = 0
+    for l in f.lines { if l.kind == kind { n += 1 } }
+    n
 }
 
 /// How many lines of all files have this mark.
 pub fn count(kind: u8) -> u32 {
     let n: u32 = 0
-    for f in diffs() { for l in f.1 { if l.kind == kind { n += 1 } } }
+    for f in diffs() { n += lines_of(f, kind) }
     n
 }
 
+/// The panel with every uncommitted change, beside the conversation.
 priv fn changes(mut v: web.View<Msg>) {
-    let plus = count('+')
-    let minus = count('-')
+    let files = diffs()
+    let n = files.len()
     v.div { v =>
         v.class("th-changes")
         v.p { v =>
-            v.class("th-changes-head")
-            v.strong { v => v.text("Changes") }
-            v.span { v => v.class("th-plus"); v.text("+$plus") }
-            v.span { v => v.class("th-minus"); v.text("-$minus") }
+            v.class("th-tabs")
+            v.span { v => v.text("Files") }
+            v.span { v =>
+                v.class("is-here")
+                v.text("Changes")
+                v.el("b") { v => v.text("$n") }
+            }
+            v.span { v => v.class("th-path"); v.text("~/dev/"); v.el("b") { v => v.text("shop") } }
+            kit.icon(mut v, .Cross)
         }
-        for f in diffs() {
-            let (path, lines) = f
-            v.p { v => v.class("th-path"); v.text(path) }
-            kit.diff(mut v, lines)
+        v.p { v =>
+            v.class("th-sum")
+            v.span { v => v.class("th-branch"); kit.icon(mut v, .Branch); v.text("main") }
+            v.strong { v => v.text("$n files") }
+            counts(count('+'), count('-'), mut v)
+            v.span { v => v.text("0 of $n viewed") }
         }
+        for f in files {
+            v.div { v =>
+                v.class("th-file")
+                v.p { v =>
+                    kit.icon(mut v, .Chevron)
+                    v.span { v => v.class("th-kind"); v.text("M") }
+                    v.code { v => v.text(f.dir); v.el("b") { v => v.text(f.name) } }
+                    counts(lines_of(f, '+'), lines_of(f, '-'), mut v)
+                    v.span { v => v.class("th-viewed"); v.el("i") { _v => {} }; v.text("Viewed") }
+                }
+                kit.diff(mut v, f.lines)
+            }
+        }
+    }
+}
+
+priv fn counts(plus: u32, minus: u32, mut v: web.View<Msg>) {
+    v.span { v =>
+        v.class("th-count")
+        v.span { v => v.class("is-add"); v.text("+$plus") }
+        v.span { v => v.class("is-del"); v.text("-$minus") }
     }
 }

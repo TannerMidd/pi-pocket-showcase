@@ -120,45 +120,18 @@ pub fn Look.says(l: Look) -> str {
 @derive(Copy, Eq, Show)
 pub struct Work {
     pub ms: f32
-    /// Test files that have passed.
-    pub done: u64
 }
 
-/// How long one test file takes, in milliseconds.
-priv const FILE_MS: f32 = 1900.0
+pub fn Work.new() -> Work { Work { ms: 0.0 } }
 
-pub fn Work.new() -> Work { Work { ms: 0.0, done: 0 } }
-
-/// Lets `ms` pass. True when a file has passed or the clock shows another second.
+/// Lets `ms` pass. True when the clock shows another second.
 pub fn Work.step(mut w: Work, ms: f32) -> bool {
     let before = w.secs()
     w.ms += ms
-    let done: u64 = (w.ms / FILE_MS).to_u64()
-    let moved = done != w.done
-    w.done = done
-    moved || w.secs() != before
+    w.secs() != before
 }
 
 pub fn Work.secs(w: Work) -> u64 { (w.ms / 1000.0).to_u64() }
 
 /// `7s`, `1m 04s`.
-pub fn Work.clock(w: Work) -> str {
-    let s = w.secs()
-    if s < 60 { return "${s}s" }
-    let m = s / 60
-    let r = s % 60
-    if r < 10 { "${m}m 0${r}s" } else { "${m}m ${r}s" }
-}
-
-pub fn file(i: u64) -> str {
-    match i % 8 {
-        0 => "test/shipping.test.js",
-        1 => "test/cart.test.js",
-        2 => "test/coupons.test.js",
-        3 => "test/checkout.test.js",
-        4 => "test/orders.test.js",
-        5 => "test/refunds.test.js",
-        6 => "test/taxes.test.js",
-        _ => "test/webhooks.test.js",
-    }
-}
+pub fn Work.clock(w: Work) -> str { kit.took(w.ms) }

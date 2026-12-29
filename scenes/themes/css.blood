@@ -1,8 +1,19 @@
 namespace themes
 
-pub fn css() -> str {
-    r#"
-.scene-themes { --h: clamp(520px, 68svh, 660px); --slant: 24px; --gap: 4px; }
+/// The variables that Lantern's layout needs, from the engine. A set of colors keeps the layout that is in use, so
+/// they go on the window, and the colors stay on the slice.
+priv fn lantern_layout() -> str {
+    let lantern: kit.Theme = .Lantern
+    let all = lantern.vars()
+    let from = all.find("--plain:") ?? return ""
+    let to = all.find("--tint:") ?? return ""
+    all[from..to].clone()
+}
+
+pub fn css() -> str { "$CSS.is-lantern{${lantern_layout()}}" }
+
+priv const CSS: str = r#"
+.scene-themes { --h: clamp(560px, 70svh, 720px); --slant: 24px; --gap: 4px; }
 .th-window, .th-space { height: var(--h); }
 .th-window { position: relative; z-index: 11; }
 .th-window::before { content: ""; position: absolute; inset: 1px; border-radius: var(--r-card); background: var(--desk); box-shadow: 0 16px 34px -22px color-mix(in srgb, var(--accent) 22%, #000); opacity: .96; }
@@ -16,56 +27,67 @@ pub fn css() -> str {
 .th-s3 { --a: var(--b3); --z: var(--b4); --y: var(--y3); }
 .th-s4 { --a: var(--b4); --z: 100%; --y: var(--y4); --sz: 0px; --g: 0px; }
 .th-s { clip-path: polygon(calc(var(--a) + var(--sa, var(--slant))) 0, calc(var(--z) + var(--sz, var(--slant)) - var(--g, var(--gap))) 0, calc(var(--z) - var(--sz, var(--slant)) - var(--g, var(--gap))) 100%, calc(var(--a) - var(--sa, var(--slant))) 100%); }
+.th-s[data-theme="latte"] { --add: color-mix(in srgb, var(--ok) 6%, var(--well)); --del: color-mix(in srgb, var(--err) 5%, var(--well)); }
+.th-s[data-theme="latte"] .list-tabs { background: var(--head); }
 .th-hit { position: absolute; inset: 0; z-index: 2; width: 100%; -webkit-user-select: none; user-select: none; }
 .th-hit:focus-visible { outline: 0; }
-.th-body { display: grid; grid-template-rows: minmax(0, 1fr) 92px; height: 100%; border-radius: var(--r-window); overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge); }
+.th-body { display: grid; grid-template-rows: minmax(0, 1fr) 80px; height: 100%; border-radius: var(--r-window); overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge); }
 .th-body::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-window); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 color-mix(in srgb, var(--bright) 22%, transparent); }
-.th-dev { min-height: 0; font-size: 15px; }
+.th-dev { --u: .88px; min-height: 0; }
 .th-chin { background: var(--card); border-top: 1px solid var(--edge); }
-.th-name { position: absolute; bottom: 0; left: calc(var(--a) + 14px); right: calc(100% - var(--z) + 30px); height: 92px; display: flex; flex-direction: column; justify-content: center; gap: 1px; line-height: 1.15; }
+.th-name { position: absolute; bottom: 0; left: calc(var(--a) + 14px); right: calc(100% - var(--z) + 30px); height: 80px; display: flex; flex-direction: column; justify-content: center; gap: 1px; line-height: 1.15; }
 .th-s0 .th-name { left: 22px; }
 .th-name span { font-size: .82rem; color: var(--muted); }
 .th-name strong { font-size: 1.08rem; font-weight: 620; letter-spacing: -.02em; color: var(--bright); transition: font-size .32s var(--out); text-wrap: balance; }
 .is-on .th-name strong { font-size: 2rem; letter-spacing: -.045em; color: var(--accent); }
 .th-hit:focus-visible ~ .th-name strong { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
 
-.th-app { display: grid; grid-template-columns: 236px minmax(0, 1fr) 400px; flex-direction: initial; }
-.th-side { padding: 18px 12px; background: var(--well); border-right: 1px solid var(--edge); }
-.th-side-title { padding: 0 9px 12px; font-size: 1.12em; font-weight: 640; color: var(--bright); }
-.th-row { display: flex; align-items: center; gap: 10px; height: 41px; padding: 0 9px; border-radius: var(--r-row); color: var(--muted); white-space: nowrap; }
-.th-row span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
-.th-row .dot { margin-left: auto; flex: none; background: var(--accent); }
-.th-row.is-here { background: var(--mine); color: var(--bright); }
-.th-sq { flex: none; width: 9px; height: 9px; border-radius: var(--r-mark); background: var(--link); }
-.th-row:nth-child(3) .th-sq, .th-row:nth-child(6) .th-sq { background: var(--ok); }
-.th-row:nth-child(4) .th-sq { background: var(--warn); }
-.th-row:nth-child(5) .th-sq, .th-row:nth-child(8) .th-sq { background: var(--plum); }
-.th-row:nth-child(2) .th-sq { background: var(--accent); }
-
+.th-win { display: grid; grid-template-columns: 66u 268u minmax(0, 1fr) 420u; height: 100%; min-height: 0; background: var(--bg); }
+.th-win .rail, .th-win .list, .th-win .chat-bar, .th-win .status { min-width: 0; }
+.th-win .list { overflow: hidden; box-shadow: inset -1px 0 var(--hair); background: color-mix(in srgb, var(--bg) 88%, var(--desk)); }
+.th-win .turn, .th-win .queued { animation: none; }
 .th-talk { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.th-turns { flex: 1; min-height: 0; overflow: hidden; display: grid; align-content: start; gap: 15px; padding: 20px 24px; }
-.th-turns .turn, .th-turns .turn * { animation-duration: .001ms; }
-.th-box { display: flex; align-items: center; justify-content: space-between; margin: 0 18px 16px; padding: 5px 5px 5px 15px; border: 1px solid var(--edge); border-radius: var(--r-card); background: var(--card); color: var(--muted); }
-.th-send { display: grid; place-items: center; width: 40px; height: 36px; border-radius: var(--r-control); background: var(--raised); }
+.th-talk .chat-col { padding-inline: 22u; }
+.th-talk .dock { padding-inline: 16u; }
+.th-talk .status { padding-inline: 30u; }
 
-/* Lantern's layout: no cards. A quiet bar marks your words, and the calls are one line. */
-.is-lantern .th-turns { gap: 20px; padding: 26px 34px; font-size: 1.07em; line-height: 1.7; }
-.is-lantern .th-side { background: var(--desk); border-right-color: transparent; }
-.is-lantern .th-row.is-here { background: none; box-shadow: inset 2px 0 var(--accent); border-radius: 0; }
-.th-ask { padding-left: 16px; border-left: 2px solid color-mix(in oklab, var(--accent) 60%, var(--bg)); color: var(--bright); }
-.th-ask strong { font-size: .86em; font-weight: 550; color: var(--text); }
-.th-quiet { font-size: .9em; color: var(--muted); }
-.is-lantern .pi { grid-template-columns: minmax(0, 1fr); }
-.is-lantern .pi-mark { display: none; }
-.is-lantern .th-box { border-color: transparent; }
+/* The review beside the conversation. */
+.th-changes { min-width: 0; padding: 0 10u; border-left: 1px solid var(--hair-2); overflow: hidden; font-size: 12.5u; line-height: 18u; color: var(--muted); white-space: nowrap; }
+.th-changes b, .th-changes strong { font-weight: 600; color: var(--bright); }
+.th-tabs { display: flex; align-items: center; gap: 6u; height: 40u; margin: 0 -10u; padding: 0 12u; box-shadow: inset 0 -1px var(--hair); }
+.th-tabs > span { display: flex; align-items: center; gap: 7u; height: 26u; padding: 0 9u; }
+.th-tabs .is-here { border-radius: var(--r-tag); background: var(--raised); color: var(--bright); font-weight: 550; }
+.th-tabs .is-here b { padding: 0 5u; border-radius: var(--r-tag); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--bright); font: 600 10u/15u var(--mono); }
+.th-tabs .th-path { gap: 0; font: 11.5u/1 var(--mono); }
+.th-tabs .ico { width: 15u; height: 15u; margin-left: auto; }
+.th-sum { display: flex; align-items: center; gap: 9u; height: 44u; }
+.th-branch { display: flex; align-items: center; gap: 4u; font: 11.5u/1 var(--mono); }
+.th-branch .ico { width: 13u; height: 13u; }
+.th-count { display: flex; gap: 6u; font: 11.5u/1 var(--mono); }
+.th-file { margin-bottom: 12u; border: 1px solid var(--hair); border-radius: var(--r-card); overflow: hidden; background: var(--well); }
+.th-file > p { display: flex; align-items: center; gap: 9u; height: 40u; padding: 0 10u; background: var(--card); }
+.th-file > p > .ico { width: 13u; height: 13u; transform: rotate(90deg); }
+.th-file > p code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12.5u; }
+.th-kind { display: grid; place-items: center; width: 17u; height: 17u; border-radius: var(--r-tag); background: color-mix(in srgb, var(--warn) 9%, transparent); color: var(--warn); font: 600 10u/1 var(--mono); }
+.th-viewed { display: flex; align-items: center; gap: 6u; height: 25u; padding: 0 8u; border: 1px solid var(--hair-2); border-radius: var(--r-tag); font-size: 12u; }
+.th-viewed i { width: 13u; height: 13u; border: 1px solid var(--soft); border-radius: var(--r-mark); }
+.th-file .diff { margin: 0; border: 0; }
 
-.th-changes { padding: 16px 18px; border-left: 1px solid var(--edge); background: var(--bg); overflow: hidden; font-size: 14px; }
-.th-changes-head { display: flex; gap: 10px; align-items: baseline; padding-bottom: 6px; }
-.th-changes-head strong { color: var(--bright); font-weight: 620; }
-.th-changes-head span { font-family: var(--mono); font-size: .92em; }
-.th-plus { color: var(--ok); }
-.th-minus { color: var(--err); }
-.th-path { padding: 9px 0 6px; font-family: var(--mono); font-size: .88em; color: var(--muted); }
+/* Lantern's layout. The engine's variables draw the turns, and these are the parts around them. */
+.is-lantern { --bubble: var(--bg); --bubble-edge: var(--bg); --row: var(--box); --row-line: var(--box); --chip: var(--box); --tint-ink: 100%; }
+.is-lantern .rail-pi { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent); }
+.is-lantern .rail .place.is-here { box-shadow: inset 3px 0 var(--accent); }
+.is-lantern .list-count { background: none; padding: 0; font-weight: 400; color: var(--muted); }
+.is-lantern .list-head strong { font-size: 16u; letter-spacing: -.01em; }
+.is-lantern .list-day { font-size: 12.5u; font-weight: 450; letter-spacing: 0; text-transform: none; }
+.is-lantern .list-tabs { background: var(--card); }
+.is-lantern .list-row { height: 38u; }
+.is-lantern .list-row.is-here { background: var(--raised); }
+.is-lantern .chat-col { padding-inline: 34u; }
+.is-lantern .dock { padding-inline: 34u; }
+.is-lantern .act.is-many .act-chev { order: -1; }
+.is-lantern .act.is-many summary > .ico { display: none; }
+.is-lantern .diff .add, .is-lantern .diff .del { box-shadow: none; }
 
 /* The words. */
 .scene-themes .title { margin-top: clamp(30px, 5.4vh, 60px); font-size: clamp(2.5rem, 6.62vw, 6rem); }
@@ -86,10 +108,11 @@ pub fn css() -> str {
   .th-says { min-height: 3em; }
 }
 @media (min-width: 900px) and (max-width: 1240px) {
-  .th-app { grid-template-columns: 170px minmax(0, 1fr) 280px; }
+  .th-dev { --u: .84px; }
+  .th-win { grid-template-columns: 62u 212u minmax(0, 1fr) 330u; }
 }
 @media (max-width: 899px) {
-  .scene-themes { --h: clamp(560px, 76svh, 700px); --slant: 9px; }
+  .scene-themes { --h: clamp(620px, 84svh, 760px); --slant: 9px; }
   .th-s { transform: translateX(var(--y, 0)); clip-path: polygon(0 calc(var(--a) + var(--sa, var(--slant))), 100% calc(var(--a) - var(--sa, var(--slant))), 100% calc(var(--z) - var(--sz, var(--slant)) - var(--g, var(--gap))), 0 calc(var(--z) + var(--sz, var(--slant)) - var(--g, var(--gap)))); }
   /* A band is too low for a part of the window. So the open band has the window in it, and moves it along. */
   .th-body { position: absolute; left: 0; right: 0; top: calc(var(--a) - var(--sa, var(--slant))); height: calc(var(--z) - var(--a) + 2 * var(--slant)); padding-top: var(--sa, var(--slant)); grid-template-rows: minmax(0, 1fr); border-radius: 0; box-shadow: none; }
@@ -98,17 +121,24 @@ pub fn css() -> str {
   .th-s4, .th-s4 .th-body { border-radius: 0 0 var(--r-window) var(--r-window); }
   .th-s4 .th-body { height: calc(100% - var(--a) + var(--slant)); }
   .th-s { overflow: hidden; }
-  .th-chin, .th-side, .th-changes, .th-box { display: none; }
-  .th-app { grid-template-columns: minmax(0, 1fr); }
-  .th-turns { padding: 16px 16px 106px; gap: 13px; font-size: 14px; align-content: end; }
-  .is-lantern .th-turns { padding: 20px 20px 106px; gap: 17px; }
+  .th-chin, .th-win .rail, .th-win .list, .th-changes, .th-talk .dock, .th-talk .status { display: none; }
+  .th-dev { --u: 1px; }
+  .th-win { grid-template-columns: minmax(0, 1fr); }
+  .th-talk .chat-col, .is-lantern .chat-col { padding: 14u 16u 84px; gap: 12u; }
+  /* A band has room for the message, the answer and the closed group, as the app shows it when it is folded. */
+  .th-talk :is(.act:not([open]), .act-steps, .working, .bar-find, .bar-files) { display: none; }
+  .th-talk .act[open], .th-talk .act[open] summary { background: none; box-shadow: none; }
+  .th-talk .act summary { min-height: 32u; padding: 0; }
+  .th-talk .act.is-many summary > .ico { display: none; }
+  .th-talk .act.is-many .act-chev { order: -1; transform: none; }
+  .th-talk .act-name { flex: 0 1 auto; }
   /* The name of a band is on its own color, and the app shows beside it. */
   .th-name, .th-s0 .th-name { left: 0; right: 0; top: calc(var(--a) - var(--sa, var(--slant))); bottom: calc(100% - var(--z) - var(--sz, var(--slant))); height: auto; padding: 0 0 0 18px; background: var(--card); }
   /* The colors of a closed band: Pi, links, passed, waiting. */
   .th-name::after { content: ""; position: absolute; right: 18px; top: 50%; width: 86px; height: 14px; margin-top: -7px; background: linear-gradient(90deg, var(--accent) 14px, transparent 0 24px, var(--link) 0 38px, transparent 0 48px, var(--ok) 0 62px, transparent 0 72px, var(--warn) 0); transition: opacity .2s; }
   .is-on .th-name::after { opacity: 0; }
   .th-s0 .th-name { padding-bottom: 8px; }
-  .is-on .th-name, .th-s0.is-on .th-name { top: auto; height: 126px; justify-content: flex-end; padding-bottom: 27px; background: linear-gradient(transparent, var(--bg) 40%); }
+  .is-on .th-name, .th-s0.is-on .th-name { top: auto; height: 104px; justify-content: flex-end; padding-bottom: 27px; background: linear-gradient(transparent, var(--bg) 40%); }
   .th-s4.is-on .th-name { padding-bottom: 14px; }
   .is-on .th-name strong { font-size: 1.9rem; }
 }
@@ -123,4 +153,3 @@ pub fn css() -> str {
   .ln-themes-2 { left: 54.5%; top: 88%; width: 60px; height: 26px; }
 }
 "#
-}

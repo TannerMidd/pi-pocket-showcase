@@ -81,5 +81,4 @@ test "the run goes on, and the clock is easy to read" {
     assert w.clock() == "0s"
     for _ in 0..640 { let _ = w.step(100.0) }
     assert w.clock() == "1m 04s"
-    assert w.done == 33
 }
