@@ -387,7 +387,7 @@ priv const CHAT_CSS: str = r#"
   .box-tool .ico { width: 15u; height: 15u; }
   .box-places, .box-more { display: none; }
   .box-model, .box-plan { height: 28u; font-size: 11.5u; }
-  .box-plan { display: flex; padding: 0 12u; background: var(--row-line); color: var(--muted); }
+  .box-plan { display: flex; padding: 0 12u; background: var(--plan, var(--row-line)); color: var(--muted); }
   .composer:focus-within .box-plan { background: var(--row-line-on); }
   .box-model { font-weight: 600; }
   .is-busy .box-model .ico { display: block; }

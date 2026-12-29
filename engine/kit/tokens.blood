@@ -367,7 +367,7 @@ pub fn Theme.vars(t: Theme) -> str {
         .Lantern => "--tint:20%;--tint-ink:100%;--av:20%;--av-ink:100%;",
         .Gruvbox => "--tint:8%;--tint-ink:25%;--av:14%;--av-ink:80%;",
         .Hackerman => "--tint:8%;--tint-ink:40%;--av:20%;--av-ink:100%;",
-        .Latte => "--tint:4%;--tint-ink:15%;--av:6%;--av-ink:25%;--pick:13%;",
+        .Latte => "--tint:4%;--tint-ink:15%;--av:6%;--av-ink:25%;--pick:13%;--plan:#dadee6;",
     })
     std.text.from_utf8_lossy(out.view_of())
 }
