@@ -34,137 +34,198 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
 
 // ── The present ─────────────────────────────────────────────────────────────
 
+/// The conversation as the app shows it: what Pi has in its context now.
 priv fn surface(s: State, mut v: web.View<Msg>) {
-    let packed = s.dig.phase == .Packed
+    let d = s.dig
+    let state = match d.phase { .Whole => "", .Packing => " is-packing", .Packed => " is-packed" }
+    let falling = d.open >= 0 && !d.back
     v.div { v =>
         v.id("recall-top")
-        v.class(if packed { "recall-top is-packed" } else { "recall-top" })
-        v.role("group")
-        v.aria_label("What Pi has in its context now")
+        v.class("recall-top$state")
         v.attr("tabindex", "-1")
-        if packed {
+        kit.desktop(mut v, "What Pi has in its context now", "recall-win") { v =>
+            kit.chat_bar(mut v, kit.ChatHead { name: "Free shipping", folder: "shop", state: if d.phase == .Packing || falling { .Working } else { .Quiet } })
             v.div { v =>
-                v.key("sum")
-                v.class("recall-sum")
-                v.p { v =>
-                    v.class("recall-label")
-                    v.text("Summary")
-                }
-                if s.dig.solved {
-                    v.button { v =>
-                        v.key("again")
-                        v.type_attr("button")
-                        v.class("recall-again")
-                        v.on_click(.Again)
-                        kit.icon(mut v, .Replay)
-                        v.text("Start over")
+                v.class("recall-scroll")
+                v.div { v =>
+                    v.class("recall-cols")
+                    v.div { v =>
+                        v.class("recall-col")
+                        if d.phase == .Packed {
+                            v.div { v =>
+                                v.key("sum")
+                                v.class("recall-turn")
+                                compacted(mut v)
+                            }
+                        }
+                        kept(d, mut v)
                     }
-                }
-                v.ul { v =>
-                    for p in summary() {
-                        v.li { v =>
-                            v.span { v => v.text(p.text) }
-                            pill(p.src, mut v)
+                    v.div { v =>
+                        v.class("recall-col")
+                        if d.phase == .Whole {
+                            v.div { v =>
+                                v.key("full")
+                                v.class("recall-full")
+                                v.p { v => v.text("Every word is still here.") }
+                                v.button { v =>
+                                    v.id("recall-compact")
+                                    v.type_attr("button")
+                                    v.class("btn btn-primary")
+                                    v.on_click(.Compact)
+                                    kit.icon(mut v, .Layers)
+                                    v.text("Compact the conversation")
+                                }
+                            }
+                        } else {
+                            talk(s, mut v)
                         }
                     }
                 }
             }
-        } else {
-            v.div { v =>
-                v.key("full")
-                v.class("recall-full")
-                v.p { v =>
-                    v.class("recall-label")
-                    v.text("Context, almost full")
-                }
-                v.p { v =>
-                    v.class("recall-big")
-                    v.text(if s.dig.phase == .Packing { "Compacting…" } else { "Every word is still here." })
-                }
-                v.span { v =>
-                    v.class(if s.dig.phase == .Packing { "recall-meter is-packing" } else { "recall-meter" })
-                    v.aria_hidden()
-                }
-            }
-        }
-        if s.dig.phase != .Whole { kept(s, mut v) }
-        v.div { v =>
-            v.key("talk")
-            v.class("recall-talk")
-            if !packed {
-                v.button { v =>
-                    v.key("go")
-                    v.id("recall-compact")
-                    v.type_attr("button")
-                    v.class("btn btn-primary")
-                    v.aria("disabled", if s.dig.phase == .Packing { "true" } else { "false" })
-                    v.on_click(.Compact)
-                    kit.icon(mut v, .Layers)
-                    v.text("Compact the conversation")
-                }
-            }
-            if packed && s.dig.asked {
-                v.p { v =>
-                    v.key("q")
-                    v.class("recall-ask")
-                    v.strong { v => v.text("You") }
-                    v.text(QUESTION)
-                }
-            }
-            v.div { v =>
-                v.key("a")
-                v.class(if s.dig.solved { "recall-reply is-solved" } else { "recall-reply" })
-                v.role("status")
-                let said = reply(s)
-                if packed && !said.is_empty() {
-                    v.span { v =>
-                        v.class("pi-mark")
-                        v.aria_hidden()
-                        v.text("π")
-                    }
-                    kit.prose(mut v, said)
-                }
-            }
+            kit.status_line(mut v, kit.Status { context: if d.phase == .Packed { 8 } else { 93 }, cost: "$$0.31", up: s.shaft.up })
         }
     }
 }
 
 /// The newest exchange. The compaction does not touch it.
-priv fn kept(s: State, mut v: web.View<Msg>) {
-    v.div { v =>
-        v.key("kept")
-        v.class("recall-kept")
-        v.p { v =>
-            v.class("recall-label")
-            v.text("Newest messages, kept word for word")
+priv fn kept(d: Dig, mut v: web.View<Msg>) {
+    // As in a conversation: the newest one is the last.
+    for k in 0..KEPT {
+        let i = KEPT - 1 - k
+        v.div { v =>
+            v.key("kept$i")
+            v.class("recall-turn recall-kept")
+            turn(d.all[i], mut v)
         }
-        v.ol { v =>
-            // As in a conversation: the newest one is the last.
-            for k in 0..KEPT {
-                let i = KEPT - 1 - k
+    }
+}
+
+/// A stored entry as the app draws it.
+priv fn turn(x: Entry, mut v: web.View<Msg>) {
+    if x.who.is_tool() {
+        kit.step(mut v, .Done, x.who.name(), x.text, "")
+    } else if x.who == .Pi {
+        kit.pi_says(mut v, x.text, false)
+    } else {
+        let tone = match x.who { .Riley => "--mate", .Sam => "--plum", _ => "" }
+        kit.message(mut v, kit.Message { who: x.who.name(), initials: x.who.initials(), text: x.text.clone(), tone: tone.clone() })
+    }
+}
+
+/// What the app shows in the place of the older messages. The engine has no part for it.
+priv fn compacted(mut v: web.View<Msg>) {
+    let all = summary()
+    let n = all.len()
+    v.div { v =>
+        v.class("turn recall-sum")
+        v.p { v =>
+            v.class("recall-divider")
+            v.text("Context compacted ▾")
+        }
+        v.ul { v =>
+            for p in all {
                 v.li { v =>
-                    v.strong { v => v.text(s.dig.all[i].who.name()) }
-                    v.span { v => v.text(s.dig.all[i].text) }
+                    v.span { v => v.text(p.text) }
+                    v.text(" ")
+                    v.code { v =>
+                        v.class("recall-chip")
+                        v.text("e#${p.src}")
+                    }
                 }
+            }
+        }
+        v.div { v =>
+            v.class("recall-cited")
+            v.p { v => v.text("Cited sources ($n) — tap any e#id to jump to the original turn") }
+            v.div { v => for p in all { pill(p.src, mut v) } }
+        }
+    }
+}
+
+/// The question, what Pi looked up, and what it says.
+priv fn talk(s: State, mut v: web.View<Msg>) {
+    let d = s.dig
+    if d.phase == .Packing {
+        v.div { v =>
+            v.key("work")
+            v.class("recall-turn")
+            kit.live_line(mut v, "Compacting context", "", false)
+        }
+        return
+    }
+    if d.asked {
+        v.div { v =>
+            v.key("q")
+            v.class("recall-turn")
+            kit.message(mut v, kit.Message { who: "You", initials: "YO", text: QUESTION.clone() })
+        }
+    }
+    v.div { v =>
+        v.key("a")
+        v.class("recall-turn recall-said")
+        v.role("status")
+        if d.lost {
+            v.div { v =>
+                v.key("lost")
+                v.class("recall-turn")
+                kit.pi_says(mut v, LOST, false)
+            }
+        }
+        let read = d.read()
+        let searched = !words(d.query).is_empty()
+        if searched || !read.is_empty() {
+            v.div { v =>
+                v.key("calls")
+                v.class("recall-turn")
+                calls(d, read, searched, mut v)
+            }
+        }
+        let said = reply(s)
+        if !said.is_empty() {
+            let id = if d.solved { ANSWER } else { d.open_id() }
+            v.div { v =>
+                v.key("r$id")
+                v.class("recall-turn")
+                kit.pi_says(mut v, said, false)
             }
         }
     }
 }
 
-/// What Pi says. It knows the summary, and what was read.
+priv fn calls(d: Dig, read: Vec<u32>, searched: bool, mut v: web.View<Msg>) {
+    let falling = d.open >= 0 && !d.back
+    let tools: Vec<str> = []
+    if searched { tools.push("transcript_search") }
+    for _ in read { tools.push("transcript_read") }
+    // The app counts a tool of an extension once.
+    // What was only read folds when it is done.
+    kit.activity(mut v, kit.Activity { summary: kit.did(tools), live: falling, open: !d.back, many: tools.len() > 1 }) { v =>
+        if searched {
+            let n = d.hits.len()
+            kit.step(mut v, .Done, "search history", "“${d.query.trim()}”", if n == 0 { "no hits" } else if n == 1 { "1 hit" } else { "$n hits" })
+        }
+        for id in read {
+            let now = falling && id == d.open_id()
+            kit.step(mut v, if now { .Running } else { .Done }, "read history", "e#$id", if now { "" } else { "e#$id" })
+        }
+    }
+}
+
+priv const LOST: str = "My summary has $$50, but not if the coupon counts. That detail fell out."
+
+/// What Pi says about the newest entry that it read. Empty before that.
 pub fn reply(s: State) -> str {
     let d = s.dig
     if d.solved {
         return "No. $$55 less $$10 is $$45, and free shipping starts at $$50. Riley said it in `e#117`: the subtotal after discounts, before tax. I’ll still check `src/shipping.js`."
     }
-    if !d.lost { return "" }
     if d.open >= 0 && d.back {
         let id = d.open_id()
         if id == 0 { return "That is `/reset`. Recall stops here." }
         if id == 108 { return "That’s the question. The answer must be close." }
         return "`e#$id` doesn’t say if the coupon counts."
     }
-    "My summary has $$50, but not if the coupon counts. That detail fell out."
+    ""
 }
 
 /// A source that falls to its entry.
@@ -207,7 +268,7 @@ priv fn pit(s: State, mut v: web.View<Msg>) {
                 v.class(if d.open == n.to_i32() { "plate plate-floor is-open" } else { "plate plate-floor" })
                 v.style_attr("--at:$n")
                 v.code { v => v.text("/reset") }
-                v.p { v => v.text("A new context started here. Recall stops.") }
+                v.p { v => v.text("New context. Recall stops here.") }
             }
         }
         if d.phase == .Packed { mouth(s, mut v) }
@@ -222,14 +283,29 @@ priv fn plate(d: Dig, i: u64, mut v: web.View<Msg>) {
         v.key("p$id")
         v.class(if d.open == i.to_i32() { "plate is-open" } else if i < KEPT { "plate is-kept" } else { "plate" })
         v.style_attr("--at:$i")
-        v.p { v =>
-            v.class("plate-head")
-            v.strong { v => v.text(who.name()) }
-            v.code { v => v.text("e#$id") }
-        }
-        v.p { v =>
-            v.class(if who.is_tool() { "plate-text plate-tool" } else { "plate-text" })
-            v.text(d.all[i].text)
+        if d.open == i.to_i32() {
+            // The original turn, as the app shows it.
+            v.div { v =>
+                v.key("card")
+                v.class("dev plate-card")
+                turn(d.all[i], mut v)
+                v.code { v =>
+                    v.class("plate-src")
+                    v.text("e#$id")
+                }
+            }
+        } else {
+            v.p { v =>
+                v.key("head")
+                v.class("plate-head")
+                v.strong { v => v.text(who.name()) }
+                v.code { v => v.text("e#$id") }
+            }
+            v.p { v =>
+                v.key("text")
+                v.class(if who.is_tool() { "plate-text plate-tool" } else { "plate-text" })
+                v.text(d.all[i].text)
+            }
         }
     }
 }
@@ -240,7 +316,18 @@ priv fn mouth(s: State, mut v: web.View<Msg>) {
     v.div { v =>
         v.key("mouth")
         v.class("recall-mouth")
+        if d.solved {
+            v.button { v =>
+                v.key("again")
+                v.type_attr("button")
+                v.class("recall-again")
+                v.on_click(.Again)
+                kit.icon(mut v, .Replay)
+                v.span { v => v.text("Start over") }
+            }
+        }
         v.form { v =>
+            v.key("search")
             v.class("recall-search")
             v.role("search")
             v.on_submit(.Sent)
@@ -336,7 +423,7 @@ priv fn hit(d: Dig, i: u64, mut v: web.View<Msg>) {
             v.on_click(.Fall(id))
             v.span { v =>
                 v.class("recall-pill")
-                v.span { v => v.text("e#$id") }
+                v.span { v => v.text("e#$id · ${d.all[i].who.role()}") }
             }
             v.strong { v => v.text(d.all[i].who.name()) }
             v.span { v =>

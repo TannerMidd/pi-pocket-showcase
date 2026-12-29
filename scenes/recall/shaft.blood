@@ -291,7 +291,7 @@ pub fn way(w: f32, h: f32, in_x: f32, end: f32) -> Vec<Spot> {
     let last = out[out.len() - 1]
     let dx = x1 - (last.x - mid)
     let dy = std.f32.max(y1 - last.y, 0.01)
-    let drop = 92.0 * z1
+    let drop = 126.0 * z1
     let pull = std.f32.clamp(dx / dy * drop, 0.0 - std.f32.abs(x1) * 0.9, std.f32.abs(x1) * 0.9)
     for i in 0..TURN + 1 {
         let k = i.to_f32() / TURN.to_f32()

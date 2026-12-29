@@ -23,13 +23,11 @@ pub fn css() -> str {
 .swarm-row-2, .swarm-row-4 { --bow: .975; }
 .swarm-row-3 { --bow: 1; }
 
-.swarm-node { position: absolute; left: -9px; top: 14px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--desk); box-shadow: inset 0 0 0 2px var(--tone, var(--muted)); transition: box-shadow .2s, background .2s; }
-.is-planned .swarm-node { transform: scale(.72); }
-.is-working .swarm-node { --tone: var(--accent); }
-.is-working .swarm-node::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: throb 1s ease-in-out infinite alternate; }
-.is-waiting .swarm-node { --tone: var(--warn); border-radius: var(--r-mark); rotate: 45deg; background: var(--warn); animation: swarm-call 1s ease-in-out infinite alternate; }
-@keyframes swarm-call { to { box-shadow: inset 0 0 0 2px var(--warn), 0 0 0 7px color-mix(in srgb, var(--warn) 26%, transparent); } }
-.is-reported .swarm-node { background: var(--ok); --tone: var(--ok); color: var(--desk); }
+.swarm-node { --u: 1.5px; position: absolute; left: -11px; top: 12px; display: grid; place-items: center; width: 23px; height: 23px; border-radius: var(--r-tag); background: var(--desk); transition: background .2s; }
+.is-planned .swarm-node { left: -6px; top: 17px; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+.is-waiting .swarm-node { box-shadow: 0 0 0 1px var(--warn); animation: swarm-call 1s ease-in-out infinite alternate; }
+@keyframes swarm-call { to { box-shadow: 0 0 0 1px var(--warn), 0 0 0 7px color-mix(in srgb, var(--warn) 26%, transparent); } }
+.is-reported .swarm-node { left: -9px; top: 14px; width: 18px; height: 18px; border-radius: 50%; background: var(--ok); color: var(--desk); }
 .swarm-node .ico { width: 13px; height: 13px; stroke-width: 3; }
 
 .swarm-leaf { display: grid; align-content: start; gap: 1px; width: 100%; min-height: calc(var(--row) - 6px); padding: 9px 8px 6px 0; text-align: left; border-radius: var(--r-row); }
@@ -41,23 +39,36 @@ pub fn css() -> str {
 .is-reported .swarm-now { color: var(--text); text-wrap: pretty; }
 @media (hover: hover) { .swarm-leaf:hover .swarm-name { color: var(--bright); translate: 4px 0; } }
 
-.swarm-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 14px; animation: rise .3s var(--out); }
-.swarm-ask code { flex: 1 1 auto; min-width: 0; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; padding: 9px 12px; background: var(--hold); color: var(--bright); border-radius: var(--r-card); font-size: .86rem; }
-.swarm-ask code span { white-space: nowrap; }
-.swarm-ask button { min-height: 44px; padding: 0 16px; border-radius: var(--r-control); font-weight: 600; }
-.swarm-allow { background: var(--warn); color: var(--desk); }
-.swarm-deny { background: var(--raised); color: var(--bright); }
-
-.swarm-room { --u: 1px; --field: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 18px; padding: 14px 0 0; background: var(--bg); border-radius: var(--r-window); box-shadow: 0 0 0 1px var(--edge); font-size: .95rem; animation: rise .32s var(--out); }
-.swarm-branch { display: flex; align-items: center; gap: 8px; padding: 0 16px; color: var(--muted); min-width: 0; }
+/* Parts of the app. On a phone they need the room of the branches too, and lie over them. */
+.swarm-ask, .swarm-room { margin-left: calc(var(--reach) * var(--bow) * -1); }
+.swarm-ask { --u: .92px; margin-block: 4px 22px; }
+.swarm-room { margin-bottom: 26px; animation: rise .32s var(--out); }
+.swarm-win { box-shadow: 0 0 0 1px var(--hair-2), 0 26px 60px -44px rgb(0 0 0 / .7); --u: .88px; --field: 16px; height: 490px; }
+.swarm-branch { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 4px 0 10px; font-size: .9rem; color: var(--muted); }
+.swarm-room .swarm-branch { width: fit-content; padding: 2px 8px 2px 0; background: var(--desk); }
 .swarm-branch code { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
-.swarm-log { display: grid; gap: 7px; padding: 0 16px; }
-.swarm-line { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); align-items: baseline; color: var(--text); animation: rise .3s var(--out); }
-.swarm-line strong { font-weight: 620; color: var(--bright); }
-.swarm-line .mark { justify-self: start; align-self: center; }
-.swarm-queued { color: var(--warn); }
-.swarm-room .chip { justify-self: start; min-height: 44px; margin: 0 12px; }
-.swarm-room .composer { margin-top: 0; }
+/* The wrapper keeps the grid of the app: its child has the place. */
+.swarm-turn { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.swarm-hint { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 10px; padding: 8px 14px; border-radius: var(--r-control); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge); text-align: left; line-height: 1.3; transition: background .14s; }
+.swarm-hint span { color: var(--muted); }
+.swarm-hint strong { font-weight: 560; color: var(--bright); }
+.swarm-hint:hover { background: var(--raised); }
+
+/* A message from another session (`.acard` in the app). */
+.swarm-letter { border: 1px solid var(--hair); border-radius: var(--r-window); overflow: hidden; background: var(--bg); }
+.swarm-letter-head { display: flex; align-items: center; gap: 12u; min-height: 52u; padding: 4u 16u 4u 12u; border-bottom: 1px solid var(--hair); background: var(--card); }
+.swarm-letter-mark { flex: none; display: grid; place-items: center; width: 28u; height: 28u; border-radius: var(--r-control); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.dev .swarm-letter-mark .ico { width: 16u; height: 16u; }
+.swarm-letter-head p { flex: 1; min-width: 0; line-height: 1.3; }
+.swarm-letter-head p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swarm-letter-head p > span { display: flex; gap: .3em; font-size: 12u; color: var(--muted); }
+.swarm-letter-head span > * { flex: none; }
+.swarm-letter-head span > :nth-child(2) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.swarm-letter-head b { font-weight: 500; color: var(--accent); }
+.swarm-letter-head strong { font-size: 13.5u; font-weight: 600; color: var(--bright); }
+.swarm-letter-open { flex: none; font-size: 12.5u; color: var(--muted); }
+.swarm-letter-body { padding: 12u 16u; color: var(--text); }
+.swarm-letter-foot { padding: 0 16u; border-top: 1px solid var(--hair); font-size: 12u; line-height: 40u; text-align: right; color: var(--muted); }
 
 .swarm-foot { position: relative; display: grid; justify-items: start; gap: 18px; padding-left: 34px; }
 .swarm-say { display: grid; gap: 6px; min-height: 6.4em; align-content: start; max-width: 30em; }
@@ -65,7 +76,10 @@ pub fn css() -> str {
 .swarm-count { font-size: clamp(1.7rem, 2.6vw, 2.35rem); font-weight: 640; line-height: 1.08; letter-spacing: -.035em; color: var(--bright); }
 .is-asking { color: var(--warn); }
 .swarm-foot .demo-note { max-width: 44em; }
-[data-server="down"] .swarm-rows, [data-server="down"] .swarm-foot { filter: grayscale(1) opacity(.55); transition: filter .25s; }
+[data-server="down"] :is(.swarm-leaf, .swarm-node, .swarm-branch, .swarm-hint, .swarm-foot) { filter: grayscale(1) opacity(.55); transition: filter .25s; }
+/* The card stays solid over the branches, as the engine does it in a device. */
+[data-server="down"] .swarm-ask > * { filter: grayscale(1) brightness(.5); transition: filter .25s; }
+[data-server="down"] .swarm-node .state::before { animation: none; }
 
 /* The lead's line: thin, straight, and never cut. On small screens it is the margin of the whole scene. */
 .ln-swarm-0 { left: 50%; top: 0; width: 26px; height: 8px; }
@@ -81,7 +95,12 @@ pub fn css() -> str {
   .swarm-gl { left: -40px; width: calc(100% + 40px); }
   .swarm-name { font-size: 1.32rem; }
   .swarm-now { font-size: 1rem; }
-  .swarm-node { top: 16px; }
+  .swarm-node { top: 14px; }
+  .is-planned .swarm-node { top: 19px; }
+  .is-reported .swarm-node { top: 16px; }
+  .swarm-ask, .swarm-room { margin-left: 0; }
+  .swarm-ask, .swarm-win { --u: 1px; }
+  .swarm-win { height: 580px; }
 }
 @media (min-width: 1000px) {
   .swarm-grid { grid-template: "lead tree" auto "foot tree" 1fr / minmax(0, .66fr) minmax(0, 1fr); column-gap: clamp(28px, 4vw, 64px); }
@@ -91,6 +110,9 @@ pub fn css() -> str {
   .ln-swarm-1, .ln-swarm-5 { display: none; }
   .ln-swarm-2, .ln-swarm-3, .ln-swarm-4 { width: 28px; height: 8px; }
   .swarm-name { font-size: 1.5rem; letter-spacing: -.025em; }
+}
+@media (min-width: 1000px) and (max-width: 1240px) {
+  .swarm-ask, .swarm-win { --u: .86px; }
 }
 "#
 }

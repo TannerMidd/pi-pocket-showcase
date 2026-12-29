@@ -30,6 +30,11 @@ pub fn Who.name(w: Who) -> str {
 
 pub fn Who.is_tool(w: Who) -> bool { w == .Read || w == .Edit || w == .Bash }
 
+/// What the search calls it.
+pub fn Who.role(w: Who) -> str { if w.is_tool() { "toolResult" } else if w == .Pi { "assistant" } else { "user" } }
+
+pub fn Who.initials(w: Who) -> str { match w { .Riley => "RI", .Sam => "SA", .You => "YO", _ => "" } }
+
 pub struct Entry {
     /// The number that a citation has: `e#117`.
     pub id: u32
@@ -297,6 +302,15 @@ pub fn Dig.open_id(d: Dig) -> u32 {
 }
 
 pub fn Dig.moving(d: Dig) -> bool { d.t < d.len || (d.open >= 0 && !d.back) }
+
+/// The entries that Pi read for its answer, in order. The last one can still be on its way.
+pub fn Dig.read(d: Dig) -> Vec<u32> {
+    let out: Vec<u32> = []
+    if d.solved { out.push(ANSWER) }
+    let id = d.open_id()
+    if id != 0 && !out.contains(id) { out.push(id) }
+    out
+}
 
 /// Lets `ms` pass.
 pub fn Dig.step(mut d: Dig, ms: f32) -> Vec<Happened> {

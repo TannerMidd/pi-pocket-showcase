@@ -47,7 +47,8 @@ pub fn new(_init: str) -> State {
 }
 
 pub fn init(mut s: State, mut cmds: web.Cmds<Msg>) {
-    s.tick.start(mut cmds, "#recall-pit")
+    // The whole scene: on a low window the shaft can be out of view while the conversation goes on.
+    s.tick.start(mut cmds, "#recall")
     kit.line_set(mut cmds, .Recall, .Idle)
     place(mut cmds)
 }
